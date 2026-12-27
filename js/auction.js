@@ -126,7 +126,11 @@ window.AUCTION = (function () {
   }
 
   // 검색어: 붙여 쓴 것이 통째로 들었거나, 띄어 쓴 낱말이 모두 들었는지
-  const words = t => { const all = squash(t), each = String(t || "").trim().split(/\s+/).map(squash).filter(Boolean); return key => !all || key.includes(all) || (each.length > 1 && each.every(w => key.includes(w))); };
+  // 자음만 적으면(ㄱㅇㅍㄹ) 첫소리로 찾고, 글자를 쓰는 중의 마지막 자음(균ㅇ)은 빼고 찾음
+  const FIRST_SOUND = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ", sounds = new Map();
+  const soundOf = key => { let s = sounds.get(key); if (s === undefined) { s = key.replace(/[가-힣]/g, c => FIRST_SOUND[Math.floor((c.charCodeAt(0) - 44032) / 588)]); sounds.set(key, s); } return s; };
+  const words = text => { let t = String(text || ""); if (/^\s*[ㄱ-ㅎ]\s*$/.test(t)) return () => true; if (/^[ㄱ-ㅎ\s]+$/.test(t) && squash(t).length > 1) { const q = squash(t); return key => soundOf(key).includes(q); } t = t.replace(/([가-힣])[ㄱ-ㅎㅏ-ㅣ]+$/, "$1");
+    const all = squash(t), each = String(t || "").trim().split(/\s+/).map(squash).filter(Boolean); return key => !all || key.includes(all) || (each.length > 1 && each.every(w => key.includes(w))); };
   /*
     장비 매물이 조건에 맞는지 보는 함수를 만듦. f = 상세 검색 칸의 글자 { pre, suf, r1, l1, r2, l2, r3, l3, erg, ergl 에르그, sp, spl 특별 개조, set, setl 세트 효과, etc }
     c = { word, cat, group, top 최대 가격, f }. 저장한 조건도 같은 모양
