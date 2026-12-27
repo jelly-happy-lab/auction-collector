@@ -5,6 +5,8 @@ on:
   schedule:
     - cron: "13,43 * * * *"
   workflow_dispatch:
+  push: # 코드를 고쳤을 때 바로 한 번
+    branches: [main]
 permissions:
   contents: read
 concurrency:
