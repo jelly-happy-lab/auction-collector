@@ -1,0 +1,11 @@
+# 경매장 시세 수집기
+
+게임 경매장 시세를 [NEXON Open API](https://openapi.nexon.com)로 받아 정리하는 코드입니다.
+
+- `tools/collect.mjs` 매물을 분류별로 받아 아이템마다 최저가와 매물 수로 정리
+- `tools/trades.mjs` 최근 1시간의 거래를 받아, 거래 번호로 겹친 것을 빼고 하루씩 정리
+- `tools/sold-site.mjs` 정리한 거래를 최근 7일 요약으로 줄임
+
+API 키와 저장할 곳은 저장소의 Secrets 에서만 읽습니다. 받은 자료는 이 저장소에 두지 않습니다.
+
+Data based on NEXON Open API
