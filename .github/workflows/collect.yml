@@ -37,6 +37,11 @@ jobs:
         run: |
           node tools/collect.mjs prices
           NEED=prices node tools/sold-site.mjs trades prices/sold.json
+      - name: 알림 보내기
+        if: env.READY == 'true'
+        continue-on-error: true
+        env: { NEXON_API_KEY: "${{ secrets.NEXON_API_KEY }}" }
+        run: node tools/alert.mjs prices trades
       - name: 저장하기
         if: env.READY == 'true'
         run: |
