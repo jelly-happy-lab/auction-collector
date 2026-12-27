@@ -40,9 +40,9 @@ await Promise.all(Array.from({ length: 6 }, async () => {
 }));
 
 const files = (kind, from = "") => Object.fromEntries((fs.existsSync(`${dir}/${kind}`) ? fs.readdirSync(`${dir}/${kind}`) : []).filter(f => f >= from).map(f => [f.replace(".json", ""), read(`${kind}/${f}`)]));
-const { book, added } = COLLECT.sold({ seen: state.seen, days: state.days, months: files("months"), dear: files("dear"), gear: files("gear", COLLECT.dateOf(now / 6e4 - 1440)) }, deals, now);
+const { book, added } = COLLECT.sold({ seen: state.seen, days: state.days, hours: state.hours || {}, recent: state.recent || [], months: files("months"), dear: files("dear"), gear: files("gear", COLLECT.dateOf(now / 6e4 - 1440)) }, deals, now);
 for (const kind of ["months", "dear", "gear"]) { fs.mkdirSync(`${dir}/${kind}`, { recursive: true }); for (const [m, v] of Object.entries(book[kind])) write(`${kind}/${m}.json`, v); }
 const run = { t: now, calls, got: deals.length, added, sec: Math.round((Date.now() - now) / 1000), ...(stop ? { stop } : {}), ...(failed.length ? { failed: failed.slice(0, 5) } : {}) };
-write("state.json", { source: "Data based on NEXON Open API", runs: [...state.runs, run].slice(-64), seen: book.seen, days: book.days });
+write("state.json", { source: "Data based on NEXON Open API", runs: [...state.runs, run].slice(-64), seen: book.seen, days: book.days, hours: book.hours, recent: book.recent });
 say(true); console.log(JSON.stringify(run));
 if (["OPENAPI00002", "OPENAPI00005"].includes(stop)) process.exitCode = 0; // 까닭은 state.json 에 남음

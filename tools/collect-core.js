@@ -269,12 +269,13 @@ window.COLLECT = (function () {
     return [mid[0], all, l[0][0], l[l.length - 1][0]];
   }
   function sold(old, deals, now) {
-    const book = { seen: {}, days: {}, months: {}, dear: {}, gear: {}, ...JSON.parse(JSON.stringify(old || {})) }, nowMin = Math.floor(now / 6e4), touched = new Set(), index = {};
+    const book = { seen: {}, days: {}, months: {}, dear: {}, gear: {}, hours: {}, recent: [], ...JSON.parse(JSON.stringify(old || {})) }, nowMin = Math.floor(now / 6e4), touched = new Set(), index = {};
     let added = 0;
     deals.forEach(i => {
       const at = minuteOf(i.date_auction_buy), price = i.auction_price_per_unit, id = i.auction_buy_id;
       if (!id || book.seen[id] || !(price > 0) || !(at > nowMin - 180 && at <= nowMin + 5)) return;
       book.seen[id] = at; added++;
+      { const h = Math.floor(at / 60), l = book.hours[h] = book.hours[h] || {}, k = label(i); l[k] = (l[k] || 0) + 1; book.recent.push([at, k, price, i.item_count]); }
       const date = dateOf(at), day = book.days[date] = book.days[date] || {}, name = label(i), r = day[name] = day[name] || [CATS.indexOf(i.auction_item_category), 0, 0, 0, {}];
       r[1] += i.item_count; r[2] += price * i.item_count; r[3] = Math.max(r[3], at); r[4][price] = (r[4][price] || 0) + 1; touched.add(date + "\n" + name);
       if (EQUIP.includes(i.auction_item_category)) {
@@ -288,15 +289,19 @@ window.COLLECT = (function () {
       (m[name] = m[name] || {})[Number(date.slice(8))] = [mid, n, r[1], low, high];
     });
     Object.keys(book.seen).forEach(id => { if (book.seen[id] < nowMin - 180) delete book.seen[id]; });
+    // 시간마다 센 거래 수는 하루 남짓, 방금 팔린 것은 10만 골드 이상 백 건과 나머지 쉰 건만 남김
+    Object.keys(book.hours).forEach(h => { if (h < Math.floor(nowMin / 60) - 25) delete book.hours[h]; });
+    { const l = book.recent.sort((a, b) => b[0] - a[0]); book.recent = [...l.filter(r => r[2] >= 1e5).slice(0, 100), ...l.filter(r => r[2] < 1e5).slice(0, 50)].sort((a, b) => b[0] - a[0]); }
     Object.keys(book.days).forEach(d => { if (d < dateOf(nowMin - 1440)) delete book.days[d]; });
     return { book, added };
   }
 
   /*
     화면에 올릴 팔린 가격. months: { "2026-12": 달 기록 }
-    돌려주는 값: { first 기록이 시작된 날짜 번호, items: { 이름: [최근 7일 거래 수, 최근 7일 거래가(가운데 값), 마지막으로 팔린 날짜 번호, 그날 거래가] } }
+    돌려주는 값: { first 기록이 시작된 날짜 번호, items: { 이름: [최근 7일 거래 수, 최근 7일 거래가(가운데 값), 마지막으로 팔린 날짜 번호, 그날 거래가, 최근 1시간 거래 수, 최근 24시간 거래 수, 24시간 거래가] }, recent: [[시각(분), 이름, 가격, 개수]] }
+    state: 시간마다 센 것(hours), 이틀치(days), 방금 팔린 것(recent)이 든 state.json. 없으면 뒤의 세 값은 0
   */
-  function soldSite(months, now) {
+  function soldSite(months, now, state) {
     const all = {}, items = {}, today = dayOf(now); let first = today;
     Object.entries(months).forEach(([m, list]) => Object.entries(list).forEach(([name, days]) => Object.entries(days).forEach(([d, r]) => {
       const day = Date.parse(`${m}-${String(d).padStart(2, "0")}T00:00:00Z`) / DAY; first = Math.min(first, day); (all[name] = all[name] || []).push([day, r[0], r[1]]);
@@ -305,9 +310,14 @@ window.COLLECT = (function () {
       l.sort((a, b) => a[0] - b[0]);
       const week = {}; l.filter(x => x[0] > today - 7).forEach(([, mid, n]) => { week[mid] = (week[mid] || 0) + n; });
       const [mid, n] = Object.keys(week).length ? soldOf(week) : [0, 0], last = l[l.length - 1];
-      items[name] = [n, mid, last[0], last[1]];
+      items[name] = [n, mid, last[0], last[1], 0, 0, 0];
     });
-    return { source: "Data based on NEXON Open API", updated: now, first, items };
+    // 한 시간 칸으로 세어 두었으므로, 걸쳐 있는 맨 뒤 칸은 겹치는 만큼만 나눠 더함
+    const min = now / 6e4, h = Math.floor(min / 60), part = 1 - (min % 60) / 60, one = {}, day = {};
+    Object.entries((state && state.hours) || {}).forEach(([k, l]) => { const back = h - Number(k); Object.entries(l).forEach(([name, c]) => { if (back <= 24) day[name] = (day[name] || 0) + (back === 24 ? c * part : c); if (back <= 1) one[name] = (one[name] || 0) + (back === 1 ? c * part : c); }); });
+    const days = Object.values((state && state.days) || {});
+    Object.keys(day).forEach(name => { if (!items[name]) return; const p = {}; days.forEach(d => { if (d[name]) Object.entries(d[name][4]).forEach(([v, c]) => { p[v] = (p[v] || 0) + c; }); }); items[name][4] = Math.round(one[name] || 0); items[name][5] = Math.round(day[name]); items[name][6] = Object.keys(p).length ? soldOf(p)[0] : items[name][1]; });
+    return { source: "Data based on NEXON Open API", updated: now, first, hoursFrom: Math.min(h, ...Object.keys((state && state.hours) || {}).map(Number)), items, recent: (state && state.recent) || [] };
   }
 
   // 아이템 하나의 지금 매물. 돌려주는 값: { ready, t, name, min, n 매물 수, count 총 개수, low [[가격, 개수] 싼 순서 열둘], gear 장비면 gear.json 과 같은 모양 }

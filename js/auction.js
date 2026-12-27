@@ -1,5 +1,5 @@
 /*
-  [경매장 자료] 깃허브가 하루 네 번 받는 경매장 시세와, 45분마다 모으는 팔린 가격를 읽습니다 (tools/collect.mjs). 화면은 auction-page.js 에 있습니다.
+  [경매장 자료] 깃허브가 10분마다 받는 경매장 시세와 팔린 가격를 읽습니다 (tools/collect.mjs). 화면은 auction-page.js 에 있습니다.
   넥슨 API 키는 깃허브 Secrets 에만 있고, 이 페이지에서는 키를 쓰거나 묻지 않습니다. 키를 코드에 적으면 안 됩니다.
 */
 window.AUCTION = (function () {
