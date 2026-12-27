@@ -1,0 +1,34 @@
+# 상점 주머니의 색을 서버와 채널마다 받아 비공개 저장소의 bags 가지에 저장합니다. 색이 바뀌는 36분마다 Cloudflare 가 깨워 줌
+name: 주머니 색 모으기
+on:
+  schedule:
+    - cron: "20,50 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: bags
+jobs:
+  bags:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      READY: ${{ secrets.DATA_TOKEN != '' && secrets.DATA_REPO != '' && secrets.NEXON_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 지난 색 가져오기
+        if: env.READY == 'true'
+        uses: actions/checkout@v4
+        with: { repository: "${{ secrets.DATA_REPO }}", ref: bags, token: "${{ secrets.DATA_TOKEN }}", path: bags }
+      - name: 색 받기
+        if: env.READY == 'true'
+        env: { NEXON_API_KEY: "${{ secrets.NEXON_API_KEY }}" }
+        run: node tools/bags.mjs bags
+      - name: 저장하기
+        if: env.READY == 'true'
+        run: |
+          cd bags; [ -n "$(git status --porcelain)" ] || exit 0
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan new; git add -A; git commit -qm "주머니 색"; git push -qf origin new:bags

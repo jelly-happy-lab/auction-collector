@@ -45,6 +45,8 @@ window.AUCTION = (function () {
     return `<h3>시세 추이</h3><div class="trend"><svg viewBox="0 0 300 64" role="img" aria-label="${day(from)}부터 ${day(end[0])}까지 최저 ${n(low)}골드, 최고 ${n(high)}골드"><polyline points="${list.map(([d, v]) => `${X(d)},${Y(v)}`).join(" ")}"/><circle cx="${X(end[0])}" cy="${Y(end[1])}" r="4"/></svg><p><span>${day(from)}</span><span>${day(end[0])}</span></p></div>
       <p>최저 <b>${n(low)}</b>, 최고 <b>${n(high)}</b>${note ? `<br>${note}` : ""}</p>`;
   }
+  const shops = () => saved("shops.json"); // 두카트로 사는 물건. 모양은 tools/shops.mjs
+  const bags = () => saved("bags.json"); // 상점 주머니의 색. 모양은 tools/bags.mjs
   const sold = () => saved("sold.json"); // 실제로 팔린 가격. 모양은 collect-core.js 의 soldSite
   let lows = null;
   const lowsOf = async name => { lows = lows || saved("lows.json"); const d = await lows; if (!d) lows = null; return d ? d.items[name] || null : null; }; // 싼 매물 몇 개. 아이템을 처음 눌렀을 때 한 번만 받음
@@ -247,5 +249,5 @@ window.AUCTION = (function () {
     return { lines, seen };
   }
 
-  return { byPrice, itemTest, markFor, newFor, alertsFor, STATS, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, sold, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, groupOf, colorOf, squash, load, store };
+  return { byPrice, itemTest, markFor, newFor, alertsFor, STATS, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, groupOf, colorOf, squash, load, store };
 })();
