@@ -10,10 +10,10 @@ load(dir);
 const auth = { Authorization: "Bearer " + crypto.createHash("sha256").update("alert:" + key).digest("hex") };
 const res = await fetch(site + "/alert", { headers: auth, signal: AbortSignal.timeout(15000) }).catch(() => null);
 if (!res || !res.ok) { console.log(`알림 목록을 받지 못했습니다. ${res ? res.status : "연결 실패"}`); process.exit(0); }
-const people = JSON.parse(await res.text()), market = read(`${dir}/market.json`), gear = AUCTION.readGear(read(`${dir}/gear.json`)).rows.filter(i => !i.plain), low = new Map(market.items.map(r => [r[0], r[2]]));
+const people = JSON.parse(await res.text()), market = read(`${dir}/market.json`), gear = AUCTION.readGear(read(`${dir}/gear.json`)).rows.filter(i => !i.plain), low = new Map(market.items.map(r => [r[0], r[2]])), items = market.items.map(r => ({ name: r[0], key: AUCTION.squash(r[0]), cat: market.cats[r[1]].name, min: r[2] }));
 const had = read(`${box}/alerted.json`) || {}, now = {}, dead = []; let sent = 0;
 for (const p of people) {
-  const r = AUCTION.alertsFor(p, low, gear, had[p.id]); now[p.id] = r.seen;
+  const r = AUCTION.alertsFor(p, low, gear, had[p.id], items); now[p.id] = r.seen;
   if (!r.lines.length) continue;
   const post = () => fetch(p.hook, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: "알파카 상단", content: [...r.lines.slice(0, 15), r.lines.length > 15 ? `그 밖에 ${r.lines.length - 15}건이 더 있어요.` : "", `${site}/auction`].filter(Boolean).join("\n").slice(0, 1900), allowed_mentions: { parse: [] } }), signal: AbortSignal.timeout(10000) }).catch(() => null);
   const a = await post();

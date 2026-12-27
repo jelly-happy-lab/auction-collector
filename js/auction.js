@@ -153,11 +153,26 @@ window.AUCTION = (function () {
       && graded("erg", f.erg, num(f.ergl), num(f.ergm))(i) && graded("special", f.sp, num(f.spl), num(f.spm))(i) && (!lines || i.reforge.length === lines) && [1, 2].every(n => { const k = f["s" + n]; if (!STATS[k]) return true; const v = statOf(i, k); return v !== null && within(v, num(f["sl" + n]), num(f["sm" + n])); }) && (!f.set || i.opts.some(o => o.set && o.set.key.includes(squash(f.set)) && within(o.set.level, num(f.setl), num(f.setm))))
       && reforged(i.reforge, want) && (!etc.length || i.opts.some(o => { const k = squash(o.text); return etc.every(w => k.includes(w)); }));
   }
-  const bigText = n => n < 1e4 ? String(n) : [[Math.floor(n / 1e8), "억"], [Math.floor(n % 1e8 / 1e4), "만"]].filter(x => x[0]).map(x => x[0].toLocaleString("ko-KR") + x[1]).join(" ");
+  const bigText = n => n < 1e4 ? n.toLocaleString("ko-KR") : [[Math.floor(n / 1e8), "억"], [Math.floor(n % 1e8 / 1e4), "만"]].filter(x => x[0]).map(x => x[0].toLocaleString("ko-KR") + x[1]).join(" ");
   const spanOf = (a, b, unit = "") => a && b ? (a === b ? a + unit : `${a}~${b}${unit}`) : a ? `${a}${unit} 이상` : b ? `${b}${unit} 이하` : "";
   function wishName(w) {
     const f = w.f, join = (...l) => l.filter(Boolean).join(" "), top = Number(String(w.top || "").replace(/[^\d]/g, ""));
-    return [w.word, w.cat || w.group, f.pre, f.suf, ...[1, 2, 3].map(n => join(f["r" + n], spanOf(f["l" + n], f["m" + n], "레벨"))), f.rn && `세공 ${f.rn}개`, ...[1, 2].map(n => f["s" + n] && join(f["s" + n], spanOf(f["sl" + n], f["sm" + n]))), (f.erg || f.ergl || f.ergm) && join("에르그", f.erg, spanOf(f.ergl, f.ergm)), (f.sp || f.spl || f.spm) && join("특별 개조", f.sp, spanOf(f.spl, f.spm)), f.set && join(f.set, spanOf(f.setl, f.setm)), f.etc, top && `${bigText(top)} 이하`].filter(Boolean).join(", ");
+    return [w.word, w.cat || w.group, f.pre, f.suf, ...[1, 2, 3].map(n => join(f["r" + n], spanOf(f["l" + n], f["m" + n], "레벨"))), f.rn && `세공 ${f.rn}개`, ...[1, 2].map(n => f["s" + n] && join(f["s" + n], spanOf(f["sl" + n], f["sm" + n]))), (f.erg || f.ergl || f.ergm) && join("에르그", f.erg, spanOf(f.ergl, f.ergm)), (f.sp || f.spl || f.spm) && join("특별 개조", f.sp, spanOf(f.spl, f.spm)), f.set && join(f.set, spanOf(f.setl, f.setm)), f.etc, top && `${bigText(top)}${top < 1e4 ? "골드" : ""} 이하`].filter(Boolean).join(", ");
+  }
+  /*
+    장비 옵션이 하나도 없는 조건은 아이템 목록에서 찾음 (예: 보석 분류, 3,000골드 이하)
+    markFor 는 본 매물의 표시. 아이템은 "이름:가격" 이고, 더 싸졌을 때만 새것으로 침
+  */
+  const byPrice = w => !Object.values(w.f || {}).some(Boolean);
+  function itemTest(w) {
+    const hit = words(w.word), top = Number(String(w.top || "").replace(/[^\d]/g, ""));
+    return i => top > 0 && i.min <= top && hit(i.key) && (w.cat ? i.cat === w.cat : !w.group || groupOf(i.cat) === w.group);
+  }
+  const markFor = w => byPrice(w) ? i => `${i.name}:${i.min}` : markOf;
+  function newFor(w, rows, had) { // had: 지난번 표시들. 새로 나온 줄만
+    if (!byPrice(w)) { const s = new Set(had); return rows.filter(i => !s.has(markOf(i))); }
+    const told = new Map(had.map(m => { const at = m.lastIndexOf(":"); return [m.slice(0, at), Number(m.slice(at + 1))]; }));
+    return rows.filter(i => !told.has(i.name) || i.min < told.get(i.name));
   }
   // 매물 한 줄을 알아보는 짧은 표시. 이름, 옵션, 가격 중 하나라도 다르면 다른 매물로 봄
   function markOf(i) {
@@ -211,7 +226,7 @@ window.AUCTION = (function () {
     처음 보는 조건은 지금 있는 매물을 본 것으로 치고, 목표 가격은 이미 맞으면 한 번 알림. 목표 가격은 전에 알린 값보다 더 내려야 다시 알림
     돌려주는 값: { lines: [보낼 글], seen: 다음에 쓸 had }
   */
-  function alertsFor(p, low, gear, had) {
+  function alertsFor(p, low, gear, had, items = []) {
     const old = had || { goals: {}, wishes: {} }, seen = { goals: {}, wishes: {} }, lines = [], n = v => Math.round(v).toLocaleString("ko-KR");
     Object.entries(p.goals || {}).forEach(([name, goal]) => {
       const v = low.get(name); if (!v || v > goal) return; // 목표보다 다시 비싸지면 잊고, 다음에 내려오면 다시 알림
@@ -219,6 +234,12 @@ window.AUCTION = (function () {
       if (!told || v < told) lines.push(`**${name}** ${n(v)}골드 (목표 ${n(goal)}골드)`);
     });
     (p.wishes || []).forEach(w => {
+      if (byPrice(w)) { // 목표 가격처럼, 처음에도 이미 맞는 것이 있으면 한 번 알림
+        const rows = items.filter(itemTest(w)), was = old.wishes[w.id] || [], add = newFor(w, rows, was).sort((a, b) => a.min - b.min), told = new Map(was.map(m => [m.slice(0, m.lastIndexOf(":")), Number(m.slice(m.lastIndexOf(":") + 1))]));
+        seen.wishes[w.id] = rows.map(i => `${i.name}:${Math.min(i.min, told.get(i.name) || Infinity)}`).slice(0, 2000);
+        if (add.length) lines.push(`**${wishName(w)}** ${n(add.length)}종: ${add.slice(0, 6).map(i => `${i.name} ${n(i.min)}골드`).join(", ")}${add.length > 6 ? ` 외 ${n(add.length - 6)}종` : ""}`);
+        return;
+      }
       const rows = gear.filter(gearTest(w)), marks = rows.map(markOf), known = old.wishes[w.id] && new Set(old.wishes[w.id]), add = known ? rows.filter((r, i) => !known.has(marks[i])).sort((a, b) => a.min - b.min) : [];
       seen.wishes[w.id] = marks.slice(0, 2000);
       if (add.length) lines.push(`**${wishName(w)}** 새 매물 ${n(add.length)}건: ${[add[0].pre, add[0].suf, add[0].name].filter(Boolean).join(" ")} ${n(add[0].min)}골드${add.length > 1 ? "부터" : ""}`);
@@ -226,5 +247,5 @@ window.AUCTION = (function () {
     return { lines, seen };
   }
 
-  return { alertsFor, STATS, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, sold, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, groupOf, colorOf, squash, load, store };
+  return { byPrice, itemTest, markFor, newFor, alertsFor, STATS, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, sold, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, groupOf, colorOf, squash, load, store };
 })();
