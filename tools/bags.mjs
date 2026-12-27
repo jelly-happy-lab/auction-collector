@@ -19,7 +19,8 @@ async function ask(npc, server, channel) { // 없는 채널이면 null, 받지 �
 }
 async function all(list) { const out = []; let at = 0; await Promise.all(Array.from({ length: 25 }, async () => { while (at < list.length) { const i = at++; out[i] = await ask(...list[i]); } })); return out; }
 let first = null;
-for (let n = 0; n < 8; n++) { first = await ask(NPCS[0], SERVERS[0], 1); if (first && first.next > Date.now()) break; first = null; await wait(12000); } // 막 바뀐 때에는 새 색이 올 때까지 기다림
+// 막 바뀐 때에는 새 색이 몇 분 늦게 오기도 함(2026-12-28 새벽 4시 12분에는 3분 넘게). 네 곳을 10초마다 물어 하나라도 새 색이면 시작하고, 9분까지 기다림
+for (let n = 0; n < 54 && !first; n++) { if (n) await wait(10000); first = (await Promise.all([[NPCS[0], "류트", 1], ["켄", "하프", 2], ["카디", "만돌린", 3], ["델", "울프", 1]].map(a => ask(...a)))).find(r => r && r.next > Date.now()) || null; }
 if (!first) { console.log("새 색을 받지 못했습니다."); process.exit(1); }
 const grid = SERVERS.flatMap(s => Array.from({ length: MOST }, (_, i) => [NPCS[0], s, i + 1])), seen = await all(grid), servers = Object.fromEntries(SERVERS.map(s => [s, grid.filter((g, i) => g[1] === s && seen[i] !== null).map(g => g[2]).filter(c => c <= MOST)]));
 const spots = SERVERS.flatMap(s => servers[s].map(c => [s, c])), bags = [], where = new Map(), npcs = {};

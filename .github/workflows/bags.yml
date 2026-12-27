@@ -13,7 +13,7 @@ concurrency:
 jobs:
   bags:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 16
     env:
       READY: ${{ secrets.DATA_TOKEN != '' && secrets.DATA_REPO != '' && secrets.NEXON_API_KEY != '' }}
     steps:
