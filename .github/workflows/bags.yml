@@ -26,6 +26,11 @@ jobs:
         if: env.READY == 'true'
         env: { NEXON_API_KEY: "${{ secrets.NEXON_API_KEY }}" }
         run: node tools/bags.mjs bags
+      - name: 알림 보내기
+        if: env.READY == 'true'
+        continue-on-error: true
+        env: { NEXON_API_KEY: "${{ secrets.NEXON_API_KEY }}" }
+        run: node tools/bag-alert.mjs bags
       - name: 저장하기
         if: env.READY == 'true'
         run: |

@@ -1,10 +1,11 @@
 // 두카트 상인과 꽃집이 파는 주머니의 색을 서버와 채널마다 받습니다. 색은 36분마다 바뀝니다. 쓰는 법: node tools/bags.mjs 폴더
-// 남기는 모양: { t, until 언제까지, lost 받지 못한 곳의 수(있으면 다음 차례에 다시 받음), servers: { 서버: [채널] }, bags: [[이름, 값, 화폐]], npcs: { 상인: { sets: ["주머니마다 색을 이어 쓴 글자(없으면 빈칸), 쉼표로 나눔"], at: { 서버: [채널마다 몇 번째 색 묶음인지, 모르면 -1] } } } }
+// 남기는 모양: { t, until 언제까지, lost 받지 못한 곳의 수(있으면 다음 차례에 다시 받음), servers: { 서버: [채널] }, bags: [[이름, 값, 화폐]], towns: { 상인: 마을 }, npcs: { 상인: { sets: ["주머니마다 색을 이어 쓴 글자(없으면 빈칸), 쉼표로 나눔"], at: { 서버: [채널마다 몇 번째 색 묶음인지, 모르면 -1] } } } }
 import fs from "node:fs";
 const key = (process.env.NEXON_API_KEY || "").trim(), dir = process.argv[2], file = `${dir}/bags.json`, wait = ms => new Promise(ok => setTimeout(ok, ms));
 if (!key) { console.log("키가 없습니다."); process.exit(0); }
 let old = null; try { old = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* 처음 */ }
-if (old && old.until > Date.now() && old.lost === 0) { console.log("아직 바뀌지 않았습니다."); process.exit(0); }
+if (old && old.until > Date.now() && old.lost === 0 && old.towns) { console.log("아직 바뀌지 않았습니다."); process.exit(0); }
+const TOWNS = { "상인 네루": "티르 코네일", "상인 누누": "던바튼", "상인 라누": "반호르", "상인 메루": "이멘 마하", "상인 베루": "탈틴", "상인 에루": "타라", "상인 아루": "카브", "상인 피루": "벨바스트", "상인 세누": "스카하", "테일로": "켈라", "켄": "필리아", "카디": "발레스", "리나": "코르", "얼리": "오아시스", "귀넥": "카루 숲", "모락": "칼리다", "데위": "페라", "델": "이멘 마하", "델렌": "이멘 마하" }; // 상인이 있는 곳. 한 곳에서만 확인한 값
 const NPCS = ["상인 라누", "상인 피루", "모락", "상인 아루", "리나", "상인 누누", "상인 메루", "켄", "귀넥", "얼리", "데위", "테일로", "상인 세누", "상인 베루", "상인 에루", "상인 네루", "카디", "델", "델렌"], SERVERS = ["류트", "만돌린", "하프", "울프"], MOST = 60;
 async function ask(npc, server, channel) { // 없는 채널이면 null, 받지 못하면 undefined
   for (let n = 0; n < 3; n++) {
@@ -45,5 +46,5 @@ NPCS.forEach((npc, m) => {
 });
 const asked = spots.length * NPCS.length;
 if (lost > asked * .2) { console.log(`많이 비어서 남기지 않습니다. ${lost}/${asked}`); process.exit(1); }
-fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, JSON.stringify({ source: "Data based on NEXON Open API", t: Date.now(), until: first.next, lost, servers, bags, npcs }));
+fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, JSON.stringify({ source: "Data based on NEXON Open API", t: Date.now(), until: first.next, lost, servers, bags, towns: TOWNS, npcs }));
 console.log(`채널 ${spots.length}곳, 주머니 ${bags.length}종, 비어 있음 ${lost}`);
