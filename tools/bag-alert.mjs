@@ -12,9 +12,8 @@ if (!res || !res.ok) { console.log(`알림 목록을 받지 못했습니다. ${r
 const people = JSON.parse(await res.text()).filter(p => p.bags), had = json("told.json") || {}, told = {}; let sent = 0;
 for (const p of people) {
   if (had[p.id] === data.until) { told[p.id] = data.until; continue; }
-  const l = AUCTION.bagLines(data, p.bags); if (!l.length) continue;
-  let text = "주머니 색 알림"; for (const x of l) if (text.length + x.length < 1750) text += "\n\n" + x;
-  const r = await fetch(p.hook, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: "알파카 상단", content: `${text}\n\n${site}/shop`, allowed_mentions: { parse: [] } }), signal: AbortSignal.timeout(10000) }).catch(() => null);
+  const post = AUCTION.bagPost(data, p.bags); if (!post) continue;
+  const r = await fetch(p.hook, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: "알파카 상단", content: `${post.content}\n<${site}/shop>`, embeds: post.embeds, allowed_mentions: { parse: [] } }), signal: AbortSignal.timeout(10000) }).catch(() => null);
   if (r && r.ok) { told[p.id] = data.until; sent++; }
   await new Promise(ok => setTimeout(ok, 300));
 }

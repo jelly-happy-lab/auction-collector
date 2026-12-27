@@ -271,14 +271,20 @@ window.AUCTION = (function () {
   }
 
   /*
-    디스코드로 보낼 주머니 글. c = { server, bag, near, part, colors: ["#aabbcc"] }. 색마다 한 묶음, 가까운 색부터 세 줄
+    디스코드로 보낼 주머니 카드. c = { server, bag, near, part, colors: ["#aabbcc"] }. 카드의 색 막대가 실제 주머니 색
+    같은 상인의 같은 채널에서 살 수 있는 것은 카드 하나로 묶음. 돌려주는 값: { content, embeds } 또는 맞는 것이 없으면 null
   */
-  function bagLines(data, c) {
-    const clock = new Date(data.until + 9 * 36e5).toISOString().slice(11, 16), town = n => [(data.towns || {})[n], n].filter(Boolean).join(" ");
-    return (c.colors || []).flatMap(hex => {
-      const l = findBags(data, { server: c.server, bag: c.bag, color: readColor(hex), near: Number(c.near), part: Number(c.part) }); if (!l.length) return [];
-      return [[`**${hex.toUpperCase()}** ${c.server}, ${clock}까지`, ...l.slice(0, 3).map(r => `${r.bag} (파트 ${"ABC"[r.hit]} #${r.colors[r.hit].toUpperCase()}): ${town(r.npc)}, 채널 ${r.every ? "전체" : r.channels.join(", ")}`), l.length > 3 ? `외 ${l.length - 3}건` : ""].filter(Boolean).join("\n")];
+  function bagPost(data, c) {
+    const town = n => [(data.towns || {})[n], n].filter(Boolean).join(" "), bar = h => { const v = parseInt(h, 16); return v === 0 ? 1 : v === 0xffffff ? 0xfffffe : v; }, end = Math.floor(data.until / 1000);
+    const found = (c.colors || []).map(hex => ({ hex: hex.toUpperCase(), l: findBags(data, { server: c.server, bag: c.bag, color: readColor(hex), near: Number(c.near), part: Number(c.part) }) })).filter(x => x.l.length);
+    if (!found.length) return null;
+    const each = Math.max(1, Math.min(4, Math.floor(10 / found.length)));
+    const embeds = found.slice(0, 10).flatMap(({ hex, l }) => {
+      const groups = [];
+      l.forEach(r => { const k = r.npc + r.channels.join(), g = groups.find(x => x.k === k); if (g) { if (g.bags.length < 5) g.bags.push(r); g.n++; } else if (groups.length < each) groups.push({ k, r, bags: [r], n: 1 }); });
+      return groups.map(({ r, bags, n }) => ({ title: town(r.npc), color: bar(r.colors[r.hit]), description: `채널 **${r.every ? "전체" : r.channels.join(", ")}**\n${bags.map(b => `${b.bag}  \`파트 ${"ABC"[b.hit]} #${b.colors[b.hit].toUpperCase()}\``).join("\n")}${n > bags.length ? `\n외 ${n - bags.length}종` : ""}`, footer: { text: `찾는 색 ${hex}` } }));
     });
+    return { content: `**주머니 색 알림** ${c.server}, <t:${end}:t>까지 (<t:${end}:R>)\n${found.map(x => `${x.hex} ${x.l.length.toLocaleString("ko-KR")}건`).join(", ")}`, embeds };
   }
   // 서버에 맡길 알림 조건. 여러 화면이 함께 쓰므로 저장된 값에서 바로 읽음. hook = { id, url }
   function alertBody(hook) {
@@ -286,5 +292,5 @@ window.AUCTION = (function () {
     return { id: hook.id, hook: hook.url, goals: Object.fromEntries(favs.filter(f => goals[f]).map(f => [f, goals[f]])), wishes: read("mabi-auction-wish", {}).list || [], bags: b.alert && (b.saved || []).length ? { ...b.alert, colors: b.saved } : null };
   }
 
-  return { findBags, bagLines, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, groupOf, colorOf, squash, load, store };
+  return { findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, groupOf, colorOf, squash, load, store };
 })();
