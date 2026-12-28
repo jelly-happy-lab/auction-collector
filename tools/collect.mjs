@@ -30,7 +30,7 @@ async function ask(query, cursor) {
 const ahead = new Map();
 async function list(query, cursor) {
   const cat = query.auction_item_category;
-  if (!cat || cursor) return ask(query, cursor);
+  if (!cat || cursor || !COLLECT.CATS.includes(cat)) return ask(query, cursor);
   if (!ahead.size) {
     const wait = COLLECT.CATS.map(name => { let ok, no; const done = new Promise((a, b) => { ok = a; no = b; }); done.catch(() => {}); ahead.set(name, done); return { name, ok, no }; });
     for (let k = 0; k < 6; k++) (async () => { for (let w; (w = wait.shift());) try { w.ok(await ask({ auction_item_category: w.name })); } catch (e) { w.no(e); } })();
