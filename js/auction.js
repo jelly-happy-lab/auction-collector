@@ -133,7 +133,7 @@ window.AUCTION = (function () {
     { name, cat, min, n, opts: [{ type, sub, value, desc, text }], pre, suf 인챈트, reforge: [{ name, level, key }], extra: 에르그와 특별 개조, tints }
   */
   // 토템, 에코스톤, 유물의 옵션 하나를 이름과 수치로. text 는 목록에 보여 줄 말
-  const CHARM = ["토템", "펫 토템", "애뮬릿", "에코스톤", "유물", "분양 메달"], CHARM_ROWS = [1, 2, 3], MORE = ["음식", "보석", "주머니"]; // MORE: 분류를 골랐을 때만 옵션으로 찾음. 이름이 같으면 값도 견줄 만함
+  const CHARM = ["토템", "펫 토템", "애뮬릿", "에코스톤", "유물", "분양 메달"], CHARM_ROWS = [1, 2, 3], MORE = ["음식", "주머니"]; // MORE: 분류를 골랐을 때만 옵션으로 찾음. 이름이 같으면 값도 견줄 만함
   function charmOf(o) {
     const make = (kind, name, value, text) => ({ kind, name, value: Number(value) || 0, key: squash(name), text: text || `${name} ${value}` });
     if (o.type === "토템 효과") return make("토템 효과", o.sub, parseFloat(o.value), `${o.sub} ${String(o.value).replace(/(\.\d*?)0+(?=\D|$)/, "$1").replace(/\.(?=\D|$)/, "")}`);
@@ -143,7 +143,6 @@ window.AUCTION = (function () {
     if (o.type === "에코스톤 고유 능력") return make("고유 능력", o.sub, parseFloat(o.value));
     if (o.type === "에코스톤 각성 능력") { const m = o.value.match(/^(.+?)\s+(\d+)\s*레벨/); return m ? make("각성 능력", m[1], m[2], `${m[1]} ${m[2]}레벨`) : make("각성 능력", o.value, 0, o.value); }
     if (o.type === "품질") return make("품질", "품질", parseFloat(o.value));
-    if (o.type === "크기") return make("크기", "크기", parseFloat(o.value), `크기 ${o.value}`);
     if (o.type === "사용 효과" || o.type === "조미료 효과") { const m = o.value.match(/^(.+?)\s*([\d.]+)\s*(%?)\s*(증가|감소)$/); return m ? make(o.type, m[1], m[4] === "감소" ? -m[2] : m[2], `${m[1]} ${m[4] === "감소" ? "-" : ""}${m[2]}${m[3]}`) : make(o.type, o.value, 0, o.value); }
     if (o.type === "펫 정보") return { ...make("펫 능력치", o.sub, parseFloat(o.value)), quiet: !/^(누적 레벨|최대 소환 시간|전용 파우치)/.test(o.sub) }; // 능력치가 많아 목록에는 셋만
     // 예: "아이스 윈드밀 대미지 60% 증가 (최대 600%)" -> 아이스 윈드밀 대미지 증가, 60

@@ -11,7 +11,7 @@ window.COLLECT = (function () {
   // 세공과 인챈트를 모으는 장비 분류
   const CHARM = ["토템", "펫 토템", "애뮬릿", "에코스톤", "유물", "분양 메달"]; // 효과와 수치가 매물마다 다른 것. 장비처럼 옵션까지 모음
   const EQUIP = "검, 도끼, 둔기, 랜스, 활, 석궁, 아틀라틀, 듀얼건, 수리검, 너클, 스태프, 원드, 실린더, 체인 블레이드, 핸들, 오브, 마도서, 한손 장비, 양손 장비, 악기, 마리오네트, 경갑옷, 중갑옷, 천옷, 로브, 장갑, 신발, 모자/가발, 방패, 액세서리, 얼굴 장식, 날개, 꼬리, 기타 장비, 생활 도구, 대형 낫, 힐링 원드".split(", ").concat(CHARM);
-  const MORE = ["음식", "보석", "주머니"], WITH = EQUIP.concat(MORE); // 매물은 옵션까지 모으고(음식 효과, 보석 크기, 주머니 색), 팔린 기록은 이름으로만 셈
+  const MORE = ["음식", "주머니"], WITH = EQUIP.concat(MORE); // 매물은 옵션까지 모으고(음식 효과, 주머니 색), 팔린 기록은 이름으로만 셈
   const BIG = ["천옷", "모자/가발", "액세서리", "신발", "장갑", "날개"]; // 쪽이 많은 장비 분류
   const EQUIP_SMALL = EQUIP.filter(c => !BIG.includes(c));
   // 이름이 모두 같아서 표시 이름으로 나눠야 하는 분류
@@ -99,8 +99,8 @@ window.COLLECT = (function () {
     return (i.item_option || []).filter(o => /^(토템|에코스톤|무리아스 유물)/.test(o.option_type || "") || (o.option_type === "펫 정보" && !/종족명|나이|펫 포인트/.test(o.option_sub_type || ""))).map(o => [o.option_type, o.option_sub_type || "", String(o.option_value === null || o.option_value === undefined ? "" : o.option_value).replace(/\s+/g, " ").replace(/\s*\([\d.]+\s*\)$/, "").trim(), ""].map(t => t.replace(/\|/g, "/")).join("|"));
   }
   const geared = i => EQUIP.includes(i.auction_item_category) || charmOpts(i).length > 0; // 옵션까지 모으는 아이템인지
-  // 음식의 품질과 효과, 보석의 크기. 효과의 차례 번호는 뜻이 없어 뺌
-  const moreOpts = i => (i.item_option || []).filter(o => /^(품질|크기|사용 효과|조미료 효과)$/.test(o.option_type || "") && o.option_value).map(o => [o.option_type, "", String(o.option_value).replace(/\|/g, "/").replace(/\s+/g, " ").trim(), ""].join("|"));
+  // 음식의 품질과 효과. 효과의 차례 번호는 뜻이 없어 뺌. 보석의 크기는 2026-02-12 패치에서 없어져 모으지 않음
+  const moreOpts = i => (i.item_option || []).filter(o => /^(품질|사용 효과|조미료 효과)$/.test(o.option_type || "") && o.option_value).map(o => [o.option_type, "", String(o.option_value).replace(/\|/g, "/").replace(/\s+/g, " ").trim(), ""].join("|"));
   const tintOf = (i, opts) => opts.length || i.auction_item_category === "주머니" ? AUCTION.colorsOf(i).slice(0, 3).map(t => AUCTION.hexOf(t).slice(1)).join("") : "";
   function optionsOf(i) {
     if (MORE.includes(i.auction_item_category)) return moreOpts(i);
