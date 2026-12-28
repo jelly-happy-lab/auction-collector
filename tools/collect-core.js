@@ -7,10 +7,10 @@ window.COLLECT = (function () {
   const HOUR = 36e5, DAY = 24 * HOUR;
   let DAY_MAX = 6000; // 서비스 단계 키는 하루 2천만 번. 잘못 되풀이해도 과하지 않게 스스로 둔 한도 (전체 한 번에 약 350번)
   const EVERY = 2 * HOUR, EVERY_NONE = 20 * HOUR; // 재료를 다시 받는 최소 간격, 매물이 없던 재료의 간격
-  const CATS = "개조석, 검, 경갑옷, 기타, 기타 소모품, 기타 스크롤, 기타 장비, 기타 재료, 꼬리, 날개, 낭만농장/달빛섬, 너클, 던전 통행증, 도끼, 도면, 둔기, 듀얼건, 랜스, 로브, 마기그래프, 마기그래프 도안, 마도서, 마리오네트, 마법가루, 마비노벨, 마족 스크롤, 말풍선 스티커, 매직 크래프트, 모자/가발, 방패, 변신 메달, 보석, 분양 메달, 불타래, 뷰티 쿠폰, 생활 도구, 석궁, 수리검, 스케치, 스태프, 신발, 실린더, 아틀라틀, 악기, 알반 훈련석, 액세서리, 양손 장비, 얼굴 장식, 에이도스, 에코스톤, 염색 앰플, 오브, 옷본, 원거리 소모품, 원드, 음식, 의자/사물, 인챈트 스크롤, 장갑, 제련/블랙스미스, 제스처, 주머니, 중갑옷, 책, 천옷, 천옷/방직, 체인 블레이드, 토템, 팔리아스 유물, 퍼퓸, 페이지, 포션, 피니 펫, 핀즈비즈, 한손 장비, 핸들, 허브, 활, 힐웬 공학".split(", ");
+  const CATS = "개조석, 검, 경갑옷, 기타, 기타 소모품, 기타 스크롤, 기타 장비, 기타 재료, 꼬리, 날개, 낭만농장/달빛섬, 너클, 던전 통행증, 도끼, 도면, 둔기, 듀얼건, 랜스, 로브, 마기그래프, 마기그래프 도안, 마도서, 마리오네트, 마법가루, 마비노벨, 마족 스크롤, 말풍선 스티커, 매직 크래프트, 모자/가발, 방패, 변신 메달, 보석, 분양 메달, 불타래, 뷰티 쿠폰, 생활 도구, 석궁, 수리검, 스케치, 스태프, 신발, 실린더, 아틀라틀, 악기, 알반 훈련석, 액세서리, 양손 장비, 얼굴 장식, 에이도스, 에코스톤, 염색 앰플, 오브, 옷본, 원거리 소모품, 원드, 음식, 의자/사물, 인챈트 스크롤, 장갑, 제련/블랙스미스, 제스처, 주머니, 중갑옷, 책, 천옷, 천옷/방직, 체인 블레이드, 토템, 유물, 퍼퓸, 페이지, 포션, 피니 펫, 핀즈비즈, 한손 장비, 핸들, 허브, 활, 힐웬 공학, 대형 낫, 힐링 원드, 펫 토템, 애뮬릿, 대미지 스킨".split(", "); // 뒤의 다섯은 넥슨 문서에 없지만 게임과 API 에는 있음 (2026-12-28 확인)
   // 세공과 인챈트를 모으는 장비 분류
-  const CHARM = ["토템", "에코스톤", "팔리아스 유물", "분양 메달"]; // 효과와 수치가 매물마다 다른 것. 장비처럼 옵션까지 모음
-  const EQUIP = "검, 도끼, 둔기, 랜스, 활, 석궁, 아틀라틀, 듀얼건, 수리검, 너클, 스태프, 원드, 실린더, 체인 블레이드, 핸들, 오브, 마도서, 한손 장비, 양손 장비, 악기, 마리오네트, 경갑옷, 중갑옷, 천옷, 로브, 장갑, 신발, 모자/가발, 방패, 액세서리, 얼굴 장식, 날개, 꼬리, 기타 장비, 생활 도구".split(", ").concat(CHARM);
+  const CHARM = ["토템", "펫 토템", "애뮬릿", "에코스톤", "유물", "분양 메달"]; // 효과와 수치가 매물마다 다른 것. 장비처럼 옵션까지 모음
+  const EQUIP = "검, 도끼, 둔기, 랜스, 활, 석궁, 아틀라틀, 듀얼건, 수리검, 너클, 스태프, 원드, 실린더, 체인 블레이드, 핸들, 오브, 마도서, 한손 장비, 양손 장비, 악기, 마리오네트, 경갑옷, 중갑옷, 천옷, 로브, 장갑, 신발, 모자/가발, 방패, 액세서리, 얼굴 장식, 날개, 꼬리, 기타 장비, 생활 도구, 대형 낫, 힐링 원드".split(", ").concat(CHARM);
   const BIG = ["천옷", "모자/가발", "액세서리", "신발", "장갑", "날개"]; // 쪽이 많은 장비 분류
   const EQUIP_SMALL = EQUIP.filter(c => !BIG.includes(c));
   // 이름이 모두 같아서 표시 이름으로 나눠야 하는 분류
@@ -93,9 +93,9 @@ window.COLLECT = (function () {
     내구력과 숙련은 매물마다 달라서 빼고, 색상은 따로 둠. 인챈트, 세공, 개조, 에르그처럼 값이 달라지는 옵션이 없으면 빈 목록 (최저가는 market 에 있음)
   */
   const PLAIN = /^(내구력|숙련)/, WORTH = /인챈트|세공|에르그|개조|세트/;
-  // 토템, 에코스톤, 유물의 옵션. 유물은 매물에 적힌 분류 이름이 조회할 때의 이름과 달라서 옵션 종류로 알아봄
+  // 토템, 에코스톤, 유물의 옵션
   function charmOpts(i) {
-    return (i.item_option || []).filter(o => /^(토템 효과|에코스톤|무리아스 유물)/.test(o.option_type || "") || (o.option_type === "펫 정보" && !/종족명|나이|펫 포인트/.test(o.option_sub_type || ""))).map(o => [o.option_type, o.option_sub_type || "", String(o.option_value === null || o.option_value === undefined ? "" : o.option_value).replace(/\s+/g, " ").replace(/\s*\([\d.]+\s*\)$/, "").trim(), ""].map(t => t.replace(/\|/g, "/")).join("|"));
+    return (i.item_option || []).filter(o => /^(토템|에코스톤|무리아스 유물)/.test(o.option_type || "") || (o.option_type === "펫 정보" && !/종족명|나이|펫 포인트/.test(o.option_sub_type || ""))).map(o => [o.option_type, o.option_sub_type || "", String(o.option_value === null || o.option_value === undefined ? "" : o.option_value).replace(/\s+/g, " ").replace(/\s*\([\d.]+\s*\)$/, "").trim(), ""].map(t => t.replace(/\|/g, "/")).join("|"));
   }
   const geared = i => EQUIP.includes(i.auction_item_category) || charmOpts(i).length > 0; // 옵션까지 모으는 아이템인지
   function optionsOf(i) {
@@ -192,12 +192,10 @@ window.COLLECT = (function () {
       if (!done && cats[c].t) rows.push(...before.items.filter(r => before.cats[r[1]].name === CATS[c]).map(r => [r[0], c, ...r.slice(2)]));
       if (!done && e >= 0 && gearCats[e].t) had.rows.filter(r => had.cats[r[1]].name === CATS[c]).forEach(r => keep(had.names[r[0]], e, r[2], r[3], r[4].map(o => had.opts[o]), r[5]));
     }
-    const probe = {}; // 문서에 없는 분류 이름을 넥슨이 아는지 한 번 물어봄.
-    if (!only && !stop) for (const n of ["대형 낫", "힐링 원드", "펫 토템", "애뮬릿", "대미지 스킨", "유물"]) { try { used++; const r = await list({ auction_item_category: n }, null); probe[n] = [r.items.length, !!r.next, [...new Set(r.items.map(i => i.auction_item_category))], r.items.slice(0, 3).map(i => [i.item_name, i.item_display_name, (i.item_option || []).slice(0, 12).map(o => [o.option_type, o.option_sub_type, o.option_value, o.option_value2].join("|"))])]; } catch (e) { probe[n] = String(e.code || e.message); } }
     Object.keys(mats).forEach(n => { s.items[n] = price(C, mats[n], s.need[n], now); });
     // 모든 분류를 끝까지 봤는데도 없던 재료는 매물 없음
     if (!stop && !only) Object.keys(s.need).filter(n => !mats[n]).forEach(n => { s.items[n] = { p: null, t: now }; });
-    return { prices: finish(s, now, used, stop), market: { source: "Data based on NEXON Open API", updated: now, pages: stop || only ? before.pages || 0 : used, cats, look, probe, items: rows }, gear: pack(), dye: dyes, lows: { source: "Data based on NEXON Open API", updated: now, items: lows } };
+    return { prices: finish(s, now, used, stop), market: { source: "Data based on NEXON Open API", updated: now, pages: stop || only ? before.pages || 0 : used, cats, look, items: rows }, gear: pack(), dye: dyes, lows: { source: "Data based on NEXON Open API", updated: now, items: lows } };
     // 같은 글자를 되풀이하지 않게 번호로 바꿈
     function pack() {
       const names = [], opts = [], id = (list, map, v) => { if (!map.has(v)) { map.set(v, list.length); list.push(v); } return map.get(v); }, a = new Map(), b = new Map();
@@ -352,7 +350,7 @@ window.COLLECT = (function () {
     if (!l.length || !l.some(geared)) return out;
     const opts = [], at = new Map(), rows = new Map(), id = o => { if (!at.has(o)) { at.set(o, opts.length); opts.push(o); } return at.get(o); };
     l.forEach(i => { const o = optionsOf(i), k = o.join("\n"), r = rows.get(k); if (r) r[3]++; else rows.set(k, [0, 0, i.auction_price_per_unit, 1, o.map(id), o.length ? AUCTION.colorsOf(i).slice(0, 3).map(t => AUCTION.hexOf(t).slice(1)).join("") : ""]); });
-    return { ...out, gear: { cats: [{ name: charmOpts(l[0]).some(o => o.startsWith("무리아스")) ? "팔리아스 유물" : l[0].auction_item_category, t: now }], names: [name], opts, rows: [...rows.values()] } };
+    return { ...out, gear: { cats: [{ name: l[0].auction_item_category, t: now }], names: [name], opts, rows: [...rows.values()] } };
   }
 
   return { allow: n => { DAY_MAX = n; }, live, sold, soldSite, dealsSite, dateOf, KEEP, SPAN, archive, monthOf, plan, history, marketHistory, run, scan, canScan, room, due, names, label, optionsOf, CATS, EQUIP, EQUIP_SMALL, DYE, get DAY_MAX() { return DAY_MAX; } };
