@@ -145,6 +145,7 @@ window.COLLECT = (function () {
       else { if (min < g[2]) { g[2] = min; g[5] = tint; } g[3] += n; }
     };
     let used = 0, stop = "", look = before.look || []; // look: 인챈트 스크롤에 옵션 설명이 오는지 알아보려고 남기는 예시 둘
+    const kinds = before.kinds || {}, KINDS = ["토템", "에코스톤", "팔리아스 유물"]; // kinds: 옵션의 종류와 예시 (분류 > "종류|구분" > [값, 설명])
     for (let c = 0; c < CATS.length; c++) {
       const got = new Map(), seen = {}, found = [], e = EQUIP.indexOf(CATS[c]), tint = new Map(), other = new Set();
       let next = null, done = false;
@@ -154,6 +155,10 @@ window.COLLECT = (function () {
           used++;
           const r = await list({ auction_item_category: CATS[c] }, next);
           if (CATS[c] === "인챈트 스크롤" && r.items.length) look = r.items.slice(0, 2).map(i => i.item_option || []);
+          if (KINDS.includes(CATS[c])) r.items.forEach(i => (i.item_option || []).forEach(o => {
+            const all = kinds[CATS[c]] = kinds[CATS[c]] || {}, k = `${o.option_type}|${o.option_sub_type || ""}`, l = all[k] || (Object.keys(all).length < 150 ? all[k] = [] : null), v = [i.item_name, o.option_value, o.option_value2, o.option_desc].map(x => String(x || "").slice(0, 120)).join(" / ");
+            if (l && l.length < 4 && !l.includes(v)) l.push(v);
+          }));
           r.items.forEach(i => {
             const k = label(i), g = got.get(k) || [k, c, Infinity, 0, 0, [], []];
             g[2] = Math.min(g[2], i.auction_price_per_unit); g[3]++; g[4] += i.item_count; g[5].push(i.auction_price_per_unit); g[6].push([i.auction_price_per_unit, i.item_count]); got.set(k, g);
@@ -187,7 +192,7 @@ window.COLLECT = (function () {
     Object.keys(mats).forEach(n => { s.items[n] = price(C, mats[n], s.need[n], now); });
     // 모든 분류를 끝까지 봤는데도 없던 재료는 매물 없음
     if (!stop && !only) Object.keys(s.need).filter(n => !mats[n]).forEach(n => { s.items[n] = { p: null, t: now }; });
-    return { prices: finish(s, now, used, stop), market: { source: "Data based on NEXON Open API", updated: now, pages: stop || only ? before.pages || 0 : used, cats, look, items: rows }, gear: pack(), dye: dyes, lows: { source: "Data based on NEXON Open API", updated: now, items: lows } };
+    return { prices: finish(s, now, used, stop), market: { source: "Data based on NEXON Open API", updated: now, pages: stop || only ? before.pages || 0 : used, cats, look, kinds, items: rows }, gear: pack(), dye: dyes, lows: { source: "Data based on NEXON Open API", updated: now, items: lows } };
     // 같은 글자를 되풀이하지 않게 번호로 바꿈
     function pack() {
       const names = [], opts = [], id = (list, map, v) => { if (!map.has(v)) { map.set(v, list.length); list.push(v); } return map.get(v); }, a = new Map(), b = new Map();
