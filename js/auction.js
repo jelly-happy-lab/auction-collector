@@ -132,13 +132,14 @@ window.AUCTION = (function () {
     { name, cat, min, n, opts: [{ type, sub, value, desc, text }], pre, suf 인챈트, reforge: [{ name, level, key }], extra: 에르그와 특별 개조, tints }
   */
   // 토템, 에코스톤, 유물의 옵션 하나를 이름과 수치로. text 는 목록에 보여 줄 말
-  const CHARM = ["토템", "에코스톤", "팔리아스 유물"], CHARM_ROWS = [1, 2, 3];
+  const CHARM = ["토템", "에코스톤", "팔리아스 유물", "분양 메달"], CHARM_ROWS = [1, 2, 3];
   function charmOf(o) {
     const make = (kind, name, value, text) => ({ kind, name, value: Number(value) || 0, key: squash(name), text: text || `${name} ${value}` });
     if (o.type === "토템 효과") return make("토템 효과", o.sub, parseFloat(o.value), `${o.sub} ${String(o.value).replace(/(\.\d*?)0+(?=\D|$)/, "$1").replace(/\.(?=\D|$)/, "")}`);
     if (o.type === "에코스톤 등급") return make("등급", "등급", parseFloat(o.value));
     if (o.type === "에코스톤 고유 능력") return make("고유 능력", o.sub, parseFloat(o.value));
     if (o.type === "에코스톤 각성 능력") { const m = o.value.match(/^(.+?)\s+(\d+)\s*레벨/); return m ? make("각성 능력", m[1], m[2], `${m[1]} ${m[2]}레벨`) : make("각성 능력", o.value, 0, o.value); }
+    if (o.type === "펫 정보") return { ...make("펫 능력치", o.sub, parseFloat(o.value)), quiet: !/^(누적 레벨|최대 소환 시간|전용 파우치)/.test(o.sub) }; // 능력치가 많아 목록에는 셋만
     // 예: "아이스 윈드밀 대미지 60% 증가 (최대 600%)" -> 아이스 윈드밀 대미지 증가, 60
     if (o.type === "무리아스 유물") { const m = o.value.match(/^(.*\D)([\d.]+)([^\d(]*)\(최대/); return m ? make("유물 효과", `${m[1].trim()} ${m[3].replace("%", "").trim()}`.trim(), m[2], o.value) : make("유물 효과", o.value, 0, o.value); }
     return null;
@@ -153,7 +154,7 @@ window.AUCTION = (function () {
       if (type === "에르그") o.erg = { grade: sub, level: parseInt(value, 10) || 0 };
       if (type === "특별 개조") { o.extra = `특별 개조 ${sub}${value}`; o.special = { grade: sub, level: parseInt(value, 10) || 0 }; }
       if (type === "세트 효과") { const e = value.split(" ~ "); o.set = { name: e[0].trim(), key: squash(e[0]), level: parseInt(e[1], 10) || 0 }; }
-      const c = charmOf(o); if (c) { o.charm = c; o.extra = c.text; }
+      const c = charmOf(o); if (c) { o.charm = c; if (!c.quiet) o.extra = c.text; }
       return o;
     });
     const enchants = new Set(opts.filter(o => o.enchant).map(o => squash(o.enchant)));
