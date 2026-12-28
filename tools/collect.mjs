@@ -53,6 +53,8 @@ if (all || only) {
   console.log(`장비 옵션 ${r.gear.rows.length}줄`);
   console.log(`경매장 전체: 아이템 ${r.market.items.length}종, 이번에 받은 분류 ${r.market.cats.filter(c => c.t === now).length}개`);
 } else prices = await COLLECT.run(job);
+// 한 번 본 인챈트 옵션은 매물이 사라져도 남겨 둠
+write("enchants.json", AUCTION.keepBook(read("enchants.json"), [read("gear.json"), read("deals.json")].flatMap(g => (g && g.opts) || [])));
 const { stop, ...save } = prices, rec = Object.values(save.items);
 write("prices.json", save);
 write("history.json", COLLECT.history(read("history.json"), [old.items, save.items], now));
