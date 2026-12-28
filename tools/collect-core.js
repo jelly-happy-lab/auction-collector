@@ -94,9 +94,9 @@ window.COLLECT = (function () {
     내구력과 숙련은 매물마다 달라서 빼고, 색상은 따로 둠. 인챈트, 세공, 개조, 에르그처럼 값이 달라지는 옵션이 없으면 빈 목록 (최저가는 market 에 있음)
   */
   const PLAIN = /^(내구력|숙련)/, WORTH = /인챈트|세공|에르그|개조|세트/;
-  // 토템, 에코스톤, 유물의 옵션
+  // 토템, 에코스톤, 유물의 옵션. 유물에는 인챈트도 붙음
   function charmOpts(i) {
-    return (i.item_option || []).filter(o => /^(토템|에코스톤|무리아스 유물)/.test(o.option_type || "") || (o.option_type === "펫 정보" && !/종족명|나이|펫 포인트/.test(o.option_sub_type || ""))).map(o => [o.option_type, o.option_sub_type || "", String(o.option_value === null || o.option_value === undefined ? "" : o.option_value).replace(/\s+/g, " ").replace(/\s*\([\d.]+\s*\)$/, "").trim(), ""].map(t => t.replace(/\|/g, "/")).join("|"));
+    return (i.item_option || []).filter(o => /^(토템|에코스톤|무리아스 유물)/.test(o.option_type || "") || (o.option_type === "펫 정보" && !/종족명|나이|펫 포인트/.test(o.option_sub_type || "")) || (i.auction_item_category === "유물" && o.option_type === "인챈트")).map(o => [o.option_type, o.option_sub_type || "", String(o.option_value === null || o.option_value === undefined ? "" : o.option_value).replace(/\s+/g, " ").replace(/\s*\([\d.]+\s*\)$/, "").trim(), o.option_type === "인챈트" ? String(o.option_desc || "").trim() : ""].map(t => t.replace(/\|/g, "/")).join("|"));
   }
   const geared = i => EQUIP.includes(i.auction_item_category) || charmOpts(i).length > 0; // 옵션까지 모으는 아이템인지
   // 음식의 품질과 효과. 효과의 차례 번호는 뜻이 없어 뺌. 보석의 크기는 2026-02-12 패치에서 없어져 모으지 않음

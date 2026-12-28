@@ -281,10 +281,7 @@ window.AUCTION = (function () {
     인챈트 스크롤 목록. 스크롤에는 옵션 설명이 없어서, 같은 인챈트가 붙은 장비 매물에서 읽은 옵션을 이어 붙임
     items = 화면용 아이템 줄. 돌려주는 값: [{ ...아이템 줄, title, rank, sub 접두|접미, effects [{ cond, stat, unit, low, high }] 매물에서 본 가장 작은 값과 큰 값 }]
   */
-  // 게임 화면에서 확인한 인챈트. 매물에서 본 값보다 먼저 씀
-  const KNOWN = {
-    "어두운 (랭크 6)": ["접두", ["체인 블레이드에 인챈트 가능,데스 마커 랭크 3단 이상일 때 최대대미지 50 증가,최소대미지 30 증가,행운 10 증가,수리비 200% 증가", "체인 블레이드에 인챈트 가능,데스 마커 랭크 3단 이상일 때 최대대미지 60 증가,최소대미지 30 증가,행운 30 증가,수리비 200% 증가"]] // 2026-12-29 캡처
-  };
+  const KNOWN = typeof ENCHANTS === "undefined" ? {} : ENCHANTS; // 실제 수치 폭을 아는 인챈트 (enchants.js)
   function enchantsIn(opts) { // 이름 -> { sub, list 옵션들 }
     const all = new Map();
     opts.forEach(t => {
@@ -314,10 +311,14 @@ window.AUCTION = (function () {
     return out;
   }
   function readEnchants(g, items, book) {
-    const all = enchantsIn(g.opts); Object.entries({ ...(book || {}), ...KNOWN }).forEach(([name, v]) => { const e = pageOf(name, v); if (e) all.set(name, e); });
+    const all = enchantsIn(g.opts); Object.entries(book || {}).forEach(([name, v]) => { const e = pageOf(name, v); if (e) all.set(name, e); });
+    // 옵션 종류가 매물에서 본 것과 같으면 폭만 넓히고, 다르면 매물을 믿음
+    Object.entries(KNOWN).forEach(([name, v]) => { const e = pageOf(name, v), had = all.get(name); if (!e) return;
+      if (!had || !had.list.size) all.set(name, e);
+      else if (had.list.size === e.list.size && [...e.list.keys()].every(k => had.list.has(k))) e.list.forEach((f, k) => { const h = had.list.get(k); h.low = Math.min(h.low, f.low); h.high = Math.max(h.high, f.high); }); });
     return items.filter(i => i.cat === "인챈트 스크롤").map(i => {
       const name = i.name.replace(/^.*?스크롤:\s*/, ""), e = all.get(name), m = name.match(/^(.*?)\s*\(랭크 (.+)\)$/), effects = e ? [...e.list.values()] : [];
-      return { ...i, title: m ? m[1] : name, rank: m ? m[2] : "", sub: e ? e.sub : "", known: name in KNOWN, effects, key: squash([i.name, ...effects.map(effectText)].join(" ")) };
+      return { ...i, title: m ? m[1] : name, rank: m ? m[2] : "", sub: e ? e.sub : "", effects, key: squash([i.name, ...effects.map(effectText)].join(" ")) };
     });
   }
   function effectText(f) {
