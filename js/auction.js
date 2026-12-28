@@ -47,6 +47,16 @@ window.AUCTION = (function () {
   }
   const shops = () => saved("shops.json"); // 두카트로 사는 물건. 모양은 tools/shops.mjs
   const bags = () => saved("bags.json"); // 상점 주머니의 색. 모양은 tools/bags.mjs
+  /*
+    팔린 기록 (deals.json, 모양은 collect-core.js 의 dealsSite). 매물과 같은 모양의 줄로 바꿔서 세공, 인챈트 조건도 그대로 쓸 수 있게 함. at 은 팔린 시각(밀리초)
+    catOf = 이름 -> 분류
+  */
+  function readDeals(j, catOf) {
+    const l = readGear({ cats: [{ name: "", t: j.updated }], names: j.names, opts: j.opts, rows: j.rows.map(r => [r[1], 0, r[2], r[3], r[4] || [], ""]) }).rows;
+    l.forEach((r, i) => { r.at = j.rows[i][0] * 6e4; r.cat = catOf(r.name) || ""; r.group = groupOf(r.cat); });
+    return l.filter(r => r.name !== "(Unknown)");
+  }
+  const deals = () => saved("deals.json");
   const sold = () => saved("sold.json"); // 실제로 팔린 가격. 모양은 collect-core.js 의 soldSite
   let lows = null;
   const lowsOf = async name => { lows = lows || saved("lows.json"); const d = await lows; if (!d) lows = null; return d ? d.items[name] || null : null; }; // 싼 매물 몇 개. 아이템을 처음 눌렀을 때 한 번만 받음
@@ -292,5 +302,5 @@ window.AUCTION = (function () {
     return { id: hook.id, hook: hook.url, goals: Object.fromEntries(favs.filter(f => goals[f]).map(f => [f, goals[f]])), wishes: read("mabi-auction-wish", {}).list || [], bags: b.alert && (b.saved || []).length ? { ...b.alert, colors: b.saved } : null };
   }
 
-  return { findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, groupOf, colorOf, squash, load, store };
+  return { findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, deals, readDeals, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, groupOf, colorOf, squash, load, store };
 })();

@@ -6,3 +6,7 @@ if (!fs.existsSync(`${dir}/months`)) { console.log("모은 거래가 없습니�
 load(process.env.NEED || dir);
 const out = COLLECT.soldSite(Object.fromEntries(fs.readdirSync(`${dir}/months`).map(f => [f.replace(".json", ""), JSON.parse(fs.readFileSync(`${dir}/months/${f}`, "utf8"))])), Date.now(), fs.existsSync(`${dir}/state.json`) ? JSON.parse(fs.readFileSync(`${dir}/state.json`, "utf8")) : null);
 fs.writeFileSync(to, JSON.stringify(out)); console.log(`팔린 가격 ${Object.keys(out.items).length}종`);
+// 거래 찾기에 쓸 자료는 같은 폴더의 deals.json 으로
+const read = f => { try { return JSON.parse(fs.readFileSync(`${dir}/${f}`, "utf8")); } catch { return null; } }, days = fs.existsSync(`${dir}/gear`) ? fs.readdirSync(`${dir}/gear`).sort().slice(-8) : [];
+const deals = COLLECT.dealsSite(read("last.json"), Object.fromEntries(days.map(f => [f, read("gear/" + f)]).filter(x => x[1])), Date.now());
+fs.writeFileSync(to.replace(/[^/]*$/, "deals.json"), JSON.stringify(deals)); console.log(`거래 ${deals.rows.length}건`);

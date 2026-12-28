@@ -269,7 +269,7 @@ window.COLLECT = (function () {
     return [mid[0], all, l[0][0], l[l.length - 1][0]];
   }
   function sold(old, deals, now) {
-    const book = { seen: {}, days: {}, months: {}, dear: {}, gear: {}, hours: {}, recent: [], ...JSON.parse(JSON.stringify(old || {})) }, nowMin = Math.floor(now / 6e4), touched = new Set(), index = {};
+    const book = { seen: {}, days: {}, months: {}, dear: {}, gear: {}, hours: {}, recent: [], last: {}, ...JSON.parse(JSON.stringify(old || {})) }, nowMin = Math.floor(now / 6e4), touched = new Set(), index = {};
     let added = 0;
     deals.forEach(i => {
       const at = minuteOf(i.date_auction_buy), price = i.auction_price_per_unit, id = i.auction_buy_id;
@@ -278,6 +278,8 @@ window.COLLECT = (function () {
       { const h = Math.floor(at / 60), l = book.hours[h] = book.hours[h] || {}, k = label(i); l[k] = (l[k] || 0) + 1; book.recent.push([at, k, price, i.item_count]); }
       const date = dateOf(at), day = book.days[date] = book.days[date] || {}, name = label(i), r = day[name] = day[name] || [CATS.indexOf(i.auction_item_category), 0, 0, 0, {}];
       r[1] += i.item_count; r[2] += price * i.item_count; r[3] = Math.max(r[3], at); r[4][price] = (r[4][price] || 0) + 1; touched.add(date + "\n" + name);
+      const worth = EQUIP.includes(i.auction_item_category) && optionsOf(i).length > 0;
+      if (!worth) (book.last[name] = book.last[name] || []).push([at, price, i.item_count]); // 옵션이 있는 장비는 gear 에 다 있음
       if (EQUIP.includes(i.auction_item_category)) {
         const opts = optionsOf(i), g = opts.length && (book.gear[date] = book.gear[date] || { opts: [], rows: [] }), at2 = g && (index[date] = index[date] || new Map(g.opts.map((o, k) => [o, k])));
         if (g) g.rows.push([at, name, price, i.item_count, opts.map(o => { if (!at2.has(o)) { at2.set(o, g.opts.length); g.opts.push(o); } return at2.get(o); })]);
@@ -292,8 +294,21 @@ window.COLLECT = (function () {
     // 시간마다 센 거래 수는 하루 남짓, 방금 팔린 것은 10만 골드 이상 백 건과 나머지 쉰 건만 남김
     Object.keys(book.hours).forEach(h => { if (h < Math.floor(nowMin / 60) - 25) delete book.hours[h]; });
     { const l = book.recent.sort((a, b) => b[0] - a[0]); book.recent = [...l.filter(r => r[2] >= 1e5).slice(0, 100), ...l.filter(r => r[2] < 1e5).slice(0, 50)].sort((a, b) => b[0] - a[0]); }
+    // 아이템마다 마지막으로 팔린 열두 건. 한 달이 지난 것은 지움
+    Object.keys(book.last).forEach(k => { const l = book.last[k].filter(r => r[0] > nowMin - 43200).sort((a, b) => b[0] - a[0]).slice(0, 12); if (l.length) book.last[k] = l; else delete book.last[k]; });
     Object.keys(book.days).forEach(d => { if (d < dateOf(nowMin - 1440)) delete book.days[d]; });
     return { book, added };
+  }
+
+  /*
+    거래 찾기에 쓸 자료. last = { 이름: [[시각(분), 가격, 개수]] }, gears = { 날짜: { opts, rows } } (sold 의 gear)
+    돌려주는 값: { names, opts, rows: [[시각(분), 이름 번호, 가격, 개수, [옵션 번호]]] } 새것부터. 옵션이 있는 장비는 일주일치 전부, 나머지는 아이템마다 열두 건
+  */
+  function dealsSite(last, gears, now) {
+    const names = [], opts = [], at = new Map(), ot = new Map(), id = (m, l, v) => { if (!m.has(v)) { m.set(v, l.length); l.push(v); } return m.get(v); }, rows = [];
+    Object.entries(last || {}).forEach(([n, l]) => l.forEach(r => rows.push([r[0], id(at, names, n), r[1], r[2]])));
+    Object.values(gears || {}).forEach(g => g.rows.forEach(r => { if (r[0] > now / 6e4 - 10080) rows.push([r[0], id(at, names, r[1]), r[2], r[3], r[4].map(o => id(ot, opts, g.opts[o]))]); }));
+    return { source: "Data based on NEXON Open API", updated: now, names, opts, rows: rows.sort((a, b) => b[0] - a[0]) };
   }
 
   /*
@@ -329,5 +344,5 @@ window.COLLECT = (function () {
     return { ...out, gear: { cats: [{ name: l[0].auction_item_category, t: now }], names: [name], opts, rows: [...rows.values()] } };
   }
 
-  return { allow: n => { DAY_MAX = n; }, live, sold, soldSite, dateOf, KEEP, SPAN, archive, monthOf, plan, history, marketHistory, run, scan, canScan, room, due, names, label, optionsOf, CATS, EQUIP, EQUIP_SMALL, DYE, get DAY_MAX() { return DAY_MAX; } };
+  return { allow: n => { DAY_MAX = n; }, live, sold, soldSite, dealsSite, dateOf, KEEP, SPAN, archive, monthOf, plan, history, marketHistory, run, scan, canScan, room, due, names, label, optionsOf, CATS, EQUIP, EQUIP_SMALL, DYE, get DAY_MAX() { return DAY_MAX; } };
 })();
