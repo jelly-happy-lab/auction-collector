@@ -192,8 +192,10 @@ window.AUCTION = (function () {
   // 이름이 꼭 같은 것이 있으면 그것만, 없으면 이름에 든 것에서 수치를 봄. 0.4 같은 소수도 읽음
   function charmFit(have, name, least, most) {
     const q = squash(name), n = v => parseFloat(String(v || "").replace(/,/g, "")) || 0; if (!q) return true;
-    const same = have.filter(c => c.key === q); return (same.length ? same : have.filter(c => c.key.includes(q))).some(c => c.value >= n(least) && (!n(most) || c.value <= n(most)));
+    return charmOn(have, q).some(c => c.value >= n(least) && (!n(most) || c.value <= n(most)));
   }
+  const charmOn = (have, q) => { const same = have.filter(c => c.key === q); return same.length ? same : have.filter(c => c.key.includes(q)); };
+  const charmVal = (i, name) => { const l = charmOn(i.charms, squash(name)); return l.length ? Math.max(...l.map(c => c.value)) : null; }; // 고른 옵션의 수치
   function gearTest(c) {
     const f = c.f || {}, num = v => Number(String(v || "").replace(/[^\d]/g, "")) || 0, hit = words(c.word), pre = squash(f.pre), suf = squash(f.suf), etc = String(f.etc || "").trim().split(/\s+/).map(squash).filter(Boolean), top = num(c.top), low = num(c.low);
     const want = [1, 2, 3].map(n => ({ name: squash(f["r" + n]), level: num(f["l" + n]), most: num(f["m" + n]) })).filter(r => r.name || r.level || r.most), lines = num(f.rn);
@@ -338,5 +340,5 @@ window.AUCTION = (function () {
     return { id: hook.id, hook: hook.url, goals: Object.fromEntries(favs.filter(f => goals[f]).map(f => [f, goals[f]])), wishes: read("mabi-auction-wish", {}).list || [], bags: b.alert && (b.saved || []).length ? { ...b.alert, colors: b.saved } : null };
   }
 
-  return { findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, STAT_ROWS, CHARM, CHARM_ROWS, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, deals, readDeals, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, worn, groupOf, colorOf, squash, load, store };
+  return { findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, STAT_ROWS, CHARM, CHARM_ROWS, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, deals, readDeals, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, worn, groupOf, colorOf, squash, load, store };
 })();
