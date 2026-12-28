@@ -92,8 +92,13 @@ window.COLLECT = (function () {
     내구력과 숙련은 매물마다 달라서 빼고, 색상은 따로 둠. 인챈트, 세공, 개조, 에르그처럼 값이 달라지는 옵션이 없으면 빈 목록 (최저가는 market 에 있음)
   */
   const PLAIN = /^(내구력|숙련)/, WORTH = /인챈트|세공|에르그|개조|세트/;
+  // 토템, 에코스톤, 유물의 옵션. 유물은 매물에 적힌 분류 이름이 조회할 때의 이름과 달라서 옵션 종류로 알아봄
+  function charmOpts(i) {
+    return (i.item_option || []).filter(o => /^(토템 효과|에코스톤|무리아스 유물)/.test(o.option_type || "")).map(o => [o.option_type, o.option_sub_type || "", String(o.option_value === null || o.option_value === undefined ? "" : o.option_value).replace(/\s+/g, " ").replace(/\s*\([\d.]+\s*\)$/, "").trim(), ""].map(t => t.replace(/\|/g, "/")).join("|"));
+  }
+  const geared = i => EQUIP.includes(i.auction_item_category) || charmOpts(i).length > 0; // 옵션까지 모으는 아이템인지
   function optionsOf(i) {
-    if (CHARM.includes(i.auction_item_category)) return (i.item_option || []).filter(o => /^(토템 효과|에코스톤|무리아스 유물)/.test(o.option_type || "")).map(o => [o.option_type, o.option_sub_type || "", String(o.option_value === null || o.option_value === undefined ? "" : o.option_value).replace(/\s+/g, " ").replace(/\s*\([\d.]+\s*\)$/, "").trim(), ""].map(t => t.replace(/\|/g, "/")).join("|"));
+    const charm = charmOpts(i); if (charm.length || CHARM.includes(i.auction_item_category)) return charm;
     const list = (i.item_option || []).filter(o => o.option_type && !PLAIN.test(o.option_type) && !/색상/.test(`${o.option_type} ${o.option_sub_type || ""}`));
     if (!list.some(o => WORTH.test(o.option_type))) return [];
     const text = v => v === null || v === undefined ? "" : String(v).replace(/\|/g, "/").trim();
@@ -281,13 +286,13 @@ window.COLLECT = (function () {
       { const h = Math.floor(at / 60), l = book.hours[h] = book.hours[h] || {}, k = label(i); l[k] = (l[k] || 0) + 1; book.recent.push([at, k, price, i.item_count]); }
       const date = dateOf(at), day = book.days[date] = book.days[date] || {}, name = label(i), r = day[name] = day[name] || [CATS.indexOf(i.auction_item_category), 0, 0, 0, {}];
       r[1] += i.item_count; r[2] += price * i.item_count; r[3] = Math.max(r[3], at); r[4][price] = (r[4][price] || 0) + 1; touched.add(date + "\n" + name);
-      const worth = EQUIP.includes(i.auction_item_category) && optionsOf(i).length > 0;
+      const worth = geared(i) && optionsOf(i).length > 0;
       if (!worth) (book.last[name] = book.last[name] || []).push([at, price, i.item_count]); // 옵션이 있는 장비는 gear 에 다 있음
-      if (EQUIP.includes(i.auction_item_category)) {
+      if (geared(i)) {
         const opts = optionsOf(i), g = opts.length && (book.gear[date] = book.gear[date] || { opts: [], rows: [] }), at2 = g && (index[date] = index[date] || new Map(g.opts.map((o, k) => [o, k])));
         if (g) g.rows.push([at, name, price, i.item_count, opts.map(o => { if (!at2.has(o)) { at2.set(o, g.opts.length); g.opts.push(o); } return at2.get(o); })]);
       }
-      if (price >= DEAR) (book.dear[date.slice(0, 7)] = book.dear[date.slice(0, 7)] || []).push([at, name, price, i.item_count, EQUIP.includes(i.auction_item_category) ? optionsOf(i) : []]);
+      if (price >= DEAR) (book.dear[date.slice(0, 7)] = book.dear[date.slice(0, 7)] || []).push([at, name, price, i.item_count, geared(i) ? optionsOf(i) : []]);
     });
     touched.forEach(k => {
       const [date, name] = k.split("\n"), r = book.days[date][name], [mid, n, low, high] = soldOf(r[4]), m = book.months[date.slice(0, 7)] = book.months[date.slice(0, 7)] || {};
@@ -341,10 +346,10 @@ window.COLLECT = (function () {
   // 아이템 하나의 지금 매물. 돌려주는 값: { ready, t, name, min, n 매물 수, count 총 개수, low [[가격, 개수] 싼 순서 열둘], gear 장비면 gear.json 과 같은 모양 }
   function live(list, name, now) {
     const l = list.filter(i => i.item_name === name && !half(i)).sort((a, b) => a.auction_price_per_unit - b.auction_price_per_unit), out = { ready: true, t: now, name, min: l.length ? l[0].auction_price_per_unit : null, n: l.length, count: l.reduce((s, i) => s + i.item_count, 0), low: l.slice(0, 12).map(i => [i.auction_price_per_unit, i.item_count]) };
-    if (!l.length || !EQUIP.includes(l[0].auction_item_category)) return out;
+    if (!l.length || !l.some(geared)) return out;
     const opts = [], at = new Map(), rows = new Map(), id = o => { if (!at.has(o)) { at.set(o, opts.length); opts.push(o); } return at.get(o); };
     l.forEach(i => { const o = optionsOf(i), k = o.join("\n"), r = rows.get(k); if (r) r[3]++; else rows.set(k, [0, 0, i.auction_price_per_unit, 1, o.map(id), o.length ? AUCTION.colorsOf(i).slice(0, 3).map(t => AUCTION.hexOf(t).slice(1)).join("") : ""]); });
-    return { ...out, gear: { cats: [{ name: l[0].auction_item_category, t: now }], names: [name], opts, rows: [...rows.values()] } };
+    return { ...out, gear: { cats: [{ name: charmOpts(l[0]).some(o => o.startsWith("무리아스")) ? "팔리아스 유물" : l[0].auction_item_category, t: now }], names: [name], opts, rows: [...rows.values()] } };
   }
 
   return { allow: n => { DAY_MAX = n; }, live, sold, soldSite, dealsSite, dateOf, KEEP, SPAN, archive, monthOf, plan, history, marketHistory, run, scan, canScan, room, due, names, label, optionsOf, CATS, EQUIP, EQUIP_SMALL, DYE, get DAY_MAX() { return DAY_MAX; } };
