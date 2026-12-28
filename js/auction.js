@@ -131,6 +131,18 @@ window.AUCTION = (function () {
     gear.json 을 화면에서 쓰기 좋게 풀어 줌. 한 줄 = 옵션이 같은 장비
     { name, cat, min, n, opts: [{ type, sub, value, desc, text }], pre, suf 인챈트, reforge: [{ name, level, key }], extra: 에르그와 특별 개조, tints }
   */
+  // 토템, 에코스톤, 유물의 옵션 하나를 이름과 수치로. text 는 목록에 보여 줄 말
+  const CHARM = ["토템", "에코스톤", "팔리아스 유물"], CHARM_ROWS = [1, 2, 3];
+  function charmOf(o) {
+    const make = (kind, name, value, text) => ({ kind, name, value: Number(value) || 0, key: squash(name), text: text || `${name} ${value}` });
+    if (o.type === "토템 효과") return make("토템 효과", o.sub, parseFloat(o.value), `${o.sub} ${String(o.value).replace(/(\.\d*?)0+(?=\D|$)/, "$1").replace(/\.(?=\D|$)/, "")}`);
+    if (o.type === "에코스톤 등급") return make("등급", "등급", parseFloat(o.value));
+    if (o.type === "에코스톤 고유 능력") return make("고유 능력", o.sub, parseFloat(o.value));
+    if (o.type === "에코스톤 각성 능력") { const m = o.value.match(/^(.+?)\s+(\d+)\s*레벨/); return m ? make("각성 능력", m[1], m[2], `${m[1]} ${m[2]}레벨`) : make("각성 능력", o.value, 0, o.value); }
+    // 예: "아이스 윈드밀 대미지 60% 증가 (최대 600%)" -> 아이스 윈드밀 대미지 증가, 60
+    if (o.type === "무리아스 유물") { const m = o.value.match(/^(.*\D)([\d.]+)([^\d(]*)\(최대/); return m ? make("유물 효과", `${m[1].trim()} ${m[3].replace("%", "").trim()}`.trim(), m[2], o.value) : make("유물 효과", o.value, 0, o.value); }
+    return null;
+  }
   function readGear(g) {
     const opts = g.opts.map(t => {
       const [type, sub, value, desc] = t.split("|"), o = { type, sub, value, desc, text: [type, sub, value, desc].join(" ") };
@@ -141,12 +153,13 @@ window.AUCTION = (function () {
       if (type === "에르그") o.erg = { grade: sub, level: parseInt(value, 10) || 0 };
       if (type === "특별 개조") { o.extra = `특별 개조 ${sub}${value}`; o.special = { grade: sub, level: parseInt(value, 10) || 0 }; }
       if (type === "세트 효과") { const e = value.split(" ~ "); o.set = { name: e[0].trim(), key: squash(e[0]), level: parseInt(e[1], 10) || 0 }; }
+      const c = charmOf(o); if (c) { o.charm = c; o.extra = c.text; }
       return o;
     });
     const enchants = new Set(opts.filter(o => o.enchant).map(o => squash(o.enchant)));
     return { updated: Math.max(...g.cats.map(c => c.t)), missing: g.cats.filter(c => !c.t).map(c => c.name), enchants, rows: g.rows.map(([n, c, min, count, list, tint]) => {
-      const l = list.map(o => opts[o]), of = sub => (l.find(o => o.enchant && o.sub === sub) || {}).enchant || "", pre = of("접두"), suf = of("접미"), reforge = l.filter(o => o.reforge).map(o => o.reforge), name = g.names[n], cat = g.cats[c].name;
-      return { name, plain: !l.length, cat, group: groupOf(cat), min, n: count, opts: l, pre, suf, preKey: squash(pre), sufKey: squash(suf), reforge, extra: l.filter(o => o.extra).map(o => o.extra), key: squash([pre, suf, name, ...reforge.map(r => r.name)].join(" ")), tints: (tint.match(/.{6}/g) || []).map(t => "#" + t) };
+      const l = list.map(o => opts[o]), of = sub => (l.find(o => o.enchant && o.sub === sub) || {}).enchant || "", pre = of("접두"), suf = of("접미"), reforge = l.filter(o => o.reforge).map(o => o.reforge), name = g.names[n], cat = g.cats[c].name, charms = l.filter(o => o.charm).map(o => o.charm);
+      return { name, plain: !l.length, cat, group: groupOf(cat), min, n: count, opts: l, pre, suf, preKey: squash(pre), sufKey: squash(suf), reforge, extra: l.filter(o => o.extra).map(o => o.extra), key: squash([pre, suf, name, ...reforge.map(r => r.name), ...charms.map(c => c.name)].join(" ")), charms, tints: (tint.match(/.{6}/g) || []).map(t => "#" + t) };
     }) };
   }
   // 찾는 세공이 서로 다른 줄에 모두 있는지. want = [{ name, level 이상 }]
@@ -176,18 +189,23 @@ window.AUCTION = (function () {
   }
   const within = (v, least, most) => v >= least && (!most || v <= most);
   const graded = (kind, grade, least, most) => i => (!grade && !least && !most) || i.opts.some(o => o[kind] && (!grade || o[kind].grade === grade) && within(o[kind].level, least, most));
+  // 이름이 꼭 같은 것이 있으면 그것만, 없으면 이름에 든 것에서 수치를 봄. 0.4 같은 소수도 읽음
+  function charmFit(have, name, least, most) {
+    const q = squash(name), n = v => parseFloat(String(v || "").replace(/,/g, "")) || 0; if (!q) return true;
+    const same = have.filter(c => c.key === q); return (same.length ? same : have.filter(c => c.key.includes(q))).some(c => c.value >= n(least) && (!n(most) || c.value <= n(most)));
+  }
   function gearTest(c) {
     const f = c.f || {}, num = v => Number(String(v || "").replace(/[^\d]/g, "")) || 0, hit = words(c.word), pre = squash(f.pre), suf = squash(f.suf), etc = String(f.etc || "").trim().split(/\s+/).map(squash).filter(Boolean), top = num(c.top), low = num(c.low);
     const want = [1, 2, 3].map(n => ({ name: squash(f["r" + n]), level: num(f["l" + n]), most: num(f["m" + n]) })).filter(r => r.name || r.level || r.most), lines = num(f.rn);
     return i => hit(i.key) && (c.cat ? i.cat === c.cat : !c.group || inGroup(c.group, i.cat)) && (!top || i.min <= top) && i.min >= low && (!pre || i.preKey.includes(pre)) && (!suf || i.sufKey.includes(suf))
       && graded("erg", f.erg, num(f.ergl), num(f.ergm))(i) && graded("special", f.sp, num(f.spl), num(f.spm))(i) && (!lines || i.reforge.length === lines) && STAT_ROWS.every(n => { const k = f["s" + n]; if (!STATS[k]) return true; const v = statOf(i, k); return v !== null && within(v, num(f["sl" + n]), num(f["sm" + n])); }) && (!f.set || i.opts.some(o => o.set && o.set.key.includes(squash(f.set)) && within(o.set.level, num(f.setl), num(f.setm))))
-      && reforged(i.reforge, want) && (!etc.length || i.opts.some(o => { const k = squash(o.text); return etc.every(w => k.includes(w)); }));
+      && reforged(i.reforge, want) && CHARM_ROWS.every(n => charmFit(i.charms, f["c" + n], f["cl" + n], f["cm" + n])) && (!etc.length || i.opts.some(o => { const k = squash(o.text); return etc.every(w => k.includes(w)); }));
   }
   const bigText = n => n < 1e4 ? n.toLocaleString("ko-KR") : [[Math.floor(n / 1e8), "억"], [Math.floor(n % 1e8 / 1e4), "만"]].filter(x => x[0]).map(x => x[0].toLocaleString("ko-KR") + x[1]).join(" ");
   const spanOf = (a, b, unit = "") => a && b ? (a === b ? a + unit : `${a}~${b}${unit}`) : a ? `${a}${unit} 이상` : b ? `${b}${unit} 이하` : "";
   function wishName(w) {
     const f = w.f, join = (...l) => l.filter(Boolean).join(" "), top = Number(String(w.top || "").replace(/[^\d]/g, "")), low = Number(String(w.low || "").replace(/[^\d]/g, ""));
-    return [w.word, w.cat || w.group, f.pre, f.suf, ...[1, 2, 3].map(n => join(f["r" + n], spanOf(f["l" + n], f["m" + n], "레벨"))), f.rn && `세공 ${f.rn}개`, ...STAT_ROWS.map(n => f["s" + n] && join(f["s" + n], spanOf(f["sl" + n], f["sm" + n]))), (f.erg || f.ergl || f.ergm) && join("에르그", f.erg, spanOf(f.ergl, f.ergm)), (f.sp || f.spl || f.spm) && join("특별 개조", f.sp, spanOf(f.spl, f.spm)), f.set && join(f.set, spanOf(f.setl, f.setm)), f.etc, low && `${bigText(low)}${low < 1e4 ? "골드" : ""} 이상`, top && `${bigText(top)}${top < 1e4 ? "골드" : ""} 이하`].filter(Boolean).join(", ");
+    return [w.word, w.cat || w.group, f.pre, f.suf, ...[1, 2, 3].map(n => join(f["r" + n], spanOf(f["l" + n], f["m" + n], "레벨"))), f.rn && `세공 ${f.rn}개`, ...STAT_ROWS.map(n => f["s" + n] && join(f["s" + n], spanOf(f["sl" + n], f["sm" + n]))), ...CHARM_ROWS.map(n => f["c" + n] && join(f["c" + n], spanOf(f["cl" + n], f["cm" + n]))), (f.erg || f.ergl || f.ergm) && join("에르그", f.erg, spanOf(f.ergl, f.ergm)), (f.sp || f.spl || f.spm) && join("특별 개조", f.sp, spanOf(f.spl, f.spm)), f.set && join(f.set, spanOf(f.setl, f.setm)), f.etc, low && `${bigText(low)}${low < 1e4 ? "골드" : ""} 이상`, top && `${bigText(top)}${top < 1e4 ? "골드" : ""} 이하`].filter(Boolean).join(", ");
   }
   /*
     장비 옵션이 하나도 없는 조건은 아이템 목록에서 찾음 (예: 보석 분류, 3,000골드 이하)
@@ -320,5 +338,5 @@ window.AUCTION = (function () {
     return { id: hook.id, hook: hook.url, goals: Object.fromEntries(favs.filter(f => goals[f]).map(f => [f, goals[f]])), wishes: read("mabi-auction-wish", {}).list || [], bags: b.alert && (b.saved || []).length ? { ...b.alert, colors: b.saved } : null };
   }
 
-  return { findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, STAT_ROWS, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, deals, readDeals, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, worn, groupOf, colorOf, squash, load, store };
+  return { findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, STAT_ROWS, CHARM, CHARM_ROWS, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, deals, readDeals, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, worn, groupOf, colorOf, squash, load, store };
 })();

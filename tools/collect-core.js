@@ -9,7 +9,8 @@ window.COLLECT = (function () {
   const EVERY = 2 * HOUR, EVERY_NONE = 20 * HOUR; // 재료를 다시 받는 최소 간격, 매물이 없던 재료의 간격
   const CATS = "개조석, 검, 경갑옷, 기타, 기타 소모품, 기타 스크롤, 기타 장비, 기타 재료, 꼬리, 날개, 낭만농장/달빛섬, 너클, 던전 통행증, 도끼, 도면, 둔기, 듀얼건, 랜스, 로브, 마기그래프, 마기그래프 도안, 마도서, 마리오네트, 마법가루, 마비노벨, 마족 스크롤, 말풍선 스티커, 매직 크래프트, 모자/가발, 방패, 변신 메달, 보석, 분양 메달, 불타래, 뷰티 쿠폰, 생활 도구, 석궁, 수리검, 스케치, 스태프, 신발, 실린더, 아틀라틀, 악기, 알반 훈련석, 액세서리, 양손 장비, 얼굴 장식, 에이도스, 에코스톤, 염색 앰플, 오브, 옷본, 원거리 소모품, 원드, 음식, 의자/사물, 인챈트 스크롤, 장갑, 제련/블랙스미스, 제스처, 주머니, 중갑옷, 책, 천옷, 천옷/방직, 체인 블레이드, 토템, 팔리아스 유물, 퍼퓸, 페이지, 포션, 피니 펫, 핀즈비즈, 한손 장비, 핸들, 허브, 활, 힐웬 공학".split(", ");
   // 세공과 인챈트를 모으는 장비 분류
-  const EQUIP = "검, 도끼, 둔기, 랜스, 활, 석궁, 아틀라틀, 듀얼건, 수리검, 너클, 스태프, 원드, 실린더, 체인 블레이드, 핸들, 오브, 마도서, 한손 장비, 양손 장비, 악기, 마리오네트, 경갑옷, 중갑옷, 천옷, 로브, 장갑, 신발, 모자/가발, 방패, 액세서리, 얼굴 장식, 날개, 꼬리, 기타 장비".split(", ");
+  const CHARM = ["토템", "에코스톤", "팔리아스 유물"]; // 효과와 수치가 매물마다 다른 것. 장비처럼 옵션까지 모음
+  const EQUIP = "검, 도끼, 둔기, 랜스, 활, 석궁, 아틀라틀, 듀얼건, 수리검, 너클, 스태프, 원드, 실린더, 체인 블레이드, 핸들, 오브, 마도서, 한손 장비, 양손 장비, 악기, 마리오네트, 경갑옷, 중갑옷, 천옷, 로브, 장갑, 신발, 모자/가발, 방패, 액세서리, 얼굴 장식, 날개, 꼬리, 기타 장비".split(", ").concat(CHARM);
   const BIG = ["천옷", "모자/가발", "액세서리", "신발", "장갑", "날개"]; // 쪽이 많은 장비 분류
   const EQUIP_SMALL = EQUIP.filter(c => !BIG.includes(c));
   // 이름이 모두 같아서 표시 이름으로 나눠야 하는 분류
@@ -92,6 +93,7 @@ window.COLLECT = (function () {
   */
   const PLAIN = /^(내구력|숙련)/, WORTH = /인챈트|세공|에르그|개조|세트/;
   function optionsOf(i) {
+    if (CHARM.includes(i.auction_item_category)) return (i.item_option || []).filter(o => /^(토템 효과|에코스톤|무리아스 유물)/.test(o.option_type || "")).map(o => [o.option_type, o.option_sub_type || "", String(o.option_value === null || o.option_value === undefined ? "" : o.option_value).replace(/\s+/g, " ").replace(/\s*\([\d.]+\s*\)$/, "").trim(), ""].map(t => t.replace(/\|/g, "/")).join("|"));
     const list = (i.item_option || []).filter(o => o.option_type && !PLAIN.test(o.option_type) && !/색상/.test(`${o.option_type} ${o.option_sub_type || ""}`));
     if (!list.some(o => WORTH.test(o.option_type))) return [];
     const text = v => v === null || v === undefined ? "" : String(v).replace(/\|/g, "/").trim();
@@ -145,7 +147,6 @@ window.COLLECT = (function () {
       else { if (min < g[2]) { g[2] = min; g[5] = tint; } g[3] += n; }
     };
     let used = 0, stop = "", look = before.look || []; // look: 인챈트 스크롤에 옵션 설명이 오는지 알아보려고 남기는 예시 둘
-    const kinds = before.kinds || {}, KINDS = ["토템", "에코스톤", "팔리아스 유물"]; // kinds: 옵션의 종류와 예시 (분류 > "종류|구분" > [값, 설명])
     for (let c = 0; c < CATS.length; c++) {
       const got = new Map(), seen = {}, found = [], e = EQUIP.indexOf(CATS[c]), tint = new Map(), other = new Set();
       let next = null, done = false;
@@ -155,10 +156,6 @@ window.COLLECT = (function () {
           used++;
           const r = await list({ auction_item_category: CATS[c] }, next);
           if (CATS[c] === "인챈트 스크롤" && r.items.length) look = r.items.slice(0, 2).map(i => i.item_option || []);
-          if (KINDS.includes(CATS[c])) r.items.forEach(i => (i.item_option || []).forEach(o => {
-            const all = kinds[CATS[c]] = kinds[CATS[c]] || {}, k = `${o.option_type}|${o.option_sub_type || ""}`, l = all[k] || (Object.keys(all).length < 150 ? all[k] = [] : null), v = [i.item_name, o.option_value, o.option_value2, o.option_desc].map(x => String(x || "").slice(0, 120)).join(" / ");
-            if (l && l.length < 4 && !l.includes(v)) l.push(v);
-          }));
           r.items.forEach(i => {
             const k = label(i), g = got.get(k) || [k, c, Infinity, 0, 0, [], []];
             g[2] = Math.min(g[2], i.auction_price_per_unit); g[3]++; g[4] += i.item_count; g[5].push(i.auction_price_per_unit); g[6].push([i.auction_price_per_unit, i.item_count]); got.set(k, g);
@@ -178,7 +175,7 @@ window.COLLECT = (function () {
       } catch (e) { if (unknown(e)) done = true; else stop = e.code || "ERROR"; }
       if (done) {
         cats[c].t = now; rows.push(...[...got.values()].map(g => [...g.slice(0, 5), g[5].sort((a, b) => a - b)[g[5].length >> 1]]));
-        if (e < 0 && CATS[c] !== DYE) got.forEach(g => { if (g[3] > 1) lows[g[0]] = g[6].sort((a, b) => a[0] - b[0]).slice(0, 12); });
+        if ((e < 0 || CHARM.includes(CATS[c])) && CATS[c] !== DYE) got.forEach(g => { if (g[3] > 1) lows[g[0]] = g[6].sort((a, b) => a[0] - b[0]).slice(0, 12); });
         if (e >= 0) { gearCats[e].t = now; found.forEach(f => keep(...f)); }
         if (CATS[c] === DYE) {
           const names = [...new Set([...tint.values()].map(d => d[0]))];
@@ -192,7 +189,7 @@ window.COLLECT = (function () {
     Object.keys(mats).forEach(n => { s.items[n] = price(C, mats[n], s.need[n], now); });
     // 모든 분류를 끝까지 봤는데도 없던 재료는 매물 없음
     if (!stop && !only) Object.keys(s.need).filter(n => !mats[n]).forEach(n => { s.items[n] = { p: null, t: now }; });
-    return { prices: finish(s, now, used, stop), market: { source: "Data based on NEXON Open API", updated: now, pages: stop || only ? before.pages || 0 : used, cats, look, kinds, items: rows }, gear: pack(), dye: dyes, lows: { source: "Data based on NEXON Open API", updated: now, items: lows } };
+    return { prices: finish(s, now, used, stop), market: { source: "Data based on NEXON Open API", updated: now, pages: stop || only ? before.pages || 0 : used, cats, look, items: rows }, gear: pack(), dye: dyes, lows: { source: "Data based on NEXON Open API", updated: now, items: lows } };
     // 같은 글자를 되풀이하지 않게 번호로 바꿈
     function pack() {
       const names = [], opts = [], id = (list, map, v) => { if (!map.has(v)) { map.set(v, list.length); list.push(v); } return map.get(v); }, a = new Map(), b = new Map();
@@ -226,7 +223,7 @@ window.COLLECT = (function () {
     돌려주는 값: { updated, first: 첫 칸의 날짜 번호, items: { 이름: [첫날 값, 다음 날 값, ...] } }. 값이 없는 날은 0
   */
   // 추이를 쌓을 매물 수. 1억이 넘는 아이템은 귀해서 매물이 적으므로 3건부터
-  const MANY = 10, DEAR = 1e8, FEW = 3, GEAR = ["무기", "방어구", "장신구"];
+  const MANY = 10, DEAR = 1e8, FEW = 3;
   function marketHistory(old, market, need, now) {
     const today = dayOf(now), start = today - SPAN + 1, all = {};
     const put = (name, day, p) => {
@@ -234,11 +231,12 @@ window.COLLECT = (function () {
       const l = all[name] = all[name] || new Array(SPAN).fill(0), k = day - start;
       l[k] = l[k] ? Math.min(l[k], p) : p;
     };
-    Object.entries((old && old.items) || {}).forEach(([n, l]) => l.forEach((p, k) => put(n, old.first + k, p)));
+    const worn = new Set(((market && market.items) || []).filter(i => AUCTION.worn(market.cats[i[1]].name)).map(i => i[0]));
+    Object.entries((old && old.items) || {}).forEach(([n, l]) => { if (!worn.has(n)) l.forEach((p, k) => put(n, old.first + k, p)); });
     const kept = new Set(Object.keys(all));
     ((market && market.items) || []).forEach(([n, c, min, count]) => {
       const cat = market.cats[c];
-      if (cat.t && !GEAR.includes(AUCTION.groupOf(cat.name)) && (count >= MANY || (min >= DEAR && count >= FEW) || n in need || kept.has(n))) put(n, dayOf(cat.t), min);
+      if (cat.t && !AUCTION.worn(cat.name) && (count >= MANY || (min >= DEAR && count >= FEW) || n in need || kept.has(n))) put(n, dayOf(cat.t), min);
     });
     // 아무 값도 없는 앞쪽 날짜와, 끝의 빈칸은 덜어 냄
     const lists = Object.values(all), skip = Math.max(0, Math.min(SPAN - 1, ...lists.map(l => l.findIndex(Boolean))));
