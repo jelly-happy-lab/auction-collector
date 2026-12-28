@@ -11,6 +11,7 @@ window.COLLECT = (function () {
   // 세공과 인챈트를 모으는 장비 분류
   const CHARM = ["토템", "펫 토템", "애뮬릿", "에코스톤", "유물", "분양 메달"]; // 효과와 수치가 매물마다 다른 것. 장비처럼 옵션까지 모음
   const EQUIP = "검, 도끼, 둔기, 랜스, 활, 석궁, 아틀라틀, 듀얼건, 수리검, 너클, 스태프, 원드, 실린더, 체인 블레이드, 핸들, 오브, 마도서, 한손 장비, 양손 장비, 악기, 마리오네트, 경갑옷, 중갑옷, 천옷, 로브, 장갑, 신발, 모자/가발, 방패, 액세서리, 얼굴 장식, 날개, 꼬리, 기타 장비, 생활 도구, 대형 낫, 힐링 원드".split(", ").concat(CHARM);
+  const MORE = ["음식", "보석", "주머니"], WITH = EQUIP.concat(MORE); // 매물은 옵션까지 모으고(음식 효과, 보석 크기, 주머니 색), 팔린 기록은 이름으로만 셈
   const BIG = ["천옷", "모자/가발", "액세서리", "신발", "장갑", "날개"]; // 쪽이 많은 장비 분류
   const EQUIP_SMALL = EQUIP.filter(c => !BIG.includes(c));
   // 이름이 모두 같아서 표시 이름으로 나눠야 하는 분류
@@ -98,7 +99,11 @@ window.COLLECT = (function () {
     return (i.item_option || []).filter(o => /^(토템|에코스톤|무리아스 유물)/.test(o.option_type || "") || (o.option_type === "펫 정보" && !/종족명|나이|펫 포인트/.test(o.option_sub_type || ""))).map(o => [o.option_type, o.option_sub_type || "", String(o.option_value === null || o.option_value === undefined ? "" : o.option_value).replace(/\s+/g, " ").replace(/\s*\([\d.]+\s*\)$/, "").trim(), ""].map(t => t.replace(/\|/g, "/")).join("|"));
   }
   const geared = i => EQUIP.includes(i.auction_item_category) || charmOpts(i).length > 0; // 옵션까지 모으는 아이템인지
+  // 음식의 품질과 효과, 보석의 크기. 효과의 차례 번호는 뜻이 없어 뺌
+  const moreOpts = i => (i.item_option || []).filter(o => /^(품질|크기|사용 효과|조미료 효과)$/.test(o.option_type || "") && o.option_value).map(o => [o.option_type, "", String(o.option_value).replace(/\|/g, "/").replace(/\s+/g, " ").trim(), ""].join("|"));
+  const tintOf = (i, opts) => opts.length || i.auction_item_category === "주머니" ? AUCTION.colorsOf(i).slice(0, 3).map(t => AUCTION.hexOf(t).slice(1)).join("") : "";
   function optionsOf(i) {
+    if (MORE.includes(i.auction_item_category)) return moreOpts(i);
     const charm = charmOpts(i); if (charm.length || CHARM.includes(i.auction_item_category)) return charm;
     const list = (i.item_option || []).filter(o => o.option_type && !PLAIN.test(o.option_type) && !/색상/.test(`${o.option_type} ${o.option_sub_type || ""}`));
     if (!list.some(o => WORTH.test(o.option_type))) return [];
@@ -146,15 +151,15 @@ window.COLLECT = (function () {
     const cats = CATS.map(name => { const o = before.cats.find(c => c.name === name); return { name, t: o && now - o.t < 30 * DAY ? o.t : 0 }; });
     let dyes = dye || { t: 0, names: [], rows: [], other: [] };
     const lows = {}, oldLows = (hadLows && hadLows.items) || {}, rows = [], mats = {}, gear = new Map(), had = hadGear || { cats: [], names: [], opts: [], rows: [] };
-    const gearCats = EQUIP.map(name => { const o = had.cats.find(c => c.name === name); return { name, t: o && now - o.t < 30 * DAY ? o.t : 0 }; });
+    const gearCats = WITH.map(name => { const o = had.cats.find(c => c.name === name); return { name, t: o && now - o.t < 30 * DAY ? o.t : 0 }; });
     const keep = (name, cat, min, n, opts, tint) => {
-      const k = [name, cat, ...opts].join("\n"), g = gear.get(k);
+      const k = [name, cat, ...opts, ...(WITH[cat] === "주머니" ? [tint] : [])].join("\n"), g = gear.get(k);
       if (!g) gear.set(k, [name, cat, min, n, opts, tint]);
       else { if (min < g[2]) { g[2] = min; g[5] = tint; } g[3] += n; }
     };
     let used = 0, stop = "", look = before.look || []; // look: 인챈트 스크롤에 옵션 설명이 오는지 알아보려고 남기는 예시 둘
     for (let c = 0; c < CATS.length; c++) {
-      const got = new Map(), seen = {}, found = [], e = EQUIP.indexOf(CATS[c]), tint = new Map(), other = new Set();
+      const got = new Map(), seen = {}, found = [], e = WITH.indexOf(CATS[c]), tint = new Map(), other = new Set();
       let next = null, done = false;
       if (!stop && (!only || only.includes(CATS[c]))) try {
         do {
@@ -167,7 +172,7 @@ window.COLLECT = (function () {
             g[2] = Math.min(g[2], i.auction_price_per_unit); g[3]++; g[4] += i.item_count; g[5].push(i.auction_price_per_unit); g[6].push([i.auction_price_per_unit, i.item_count]); got.set(k, g);
             if (e >= 0) {
               const opts = optionsOf(i); // 옵션이 없는 장비는 이름별로 한 줄로 묶임
-              found.push([half(i) || CATS[c] === "분양 메달" ? label(i) : i.item_name, e, i.auction_price_per_unit, 1, opts, opts.length ? AUCTION.colorsOf(i).slice(0, 3).map(t => AUCTION.hexOf(t).slice(1)).join("") : ""]);
+              found.push([half(i) || CATS[c] === "분양 메달" ? label(i) : i.item_name, e, i.auction_price_per_unit, 1, opts, tintOf(i, opts)]);
             }
             if (CATS[c] === DYE) {
               const hex = dyeOf(i), k2 = i.item_name + "|" + hex, d = tint.get(k2) || [i.item_name, hex, Infinity, 0];
@@ -181,7 +186,7 @@ window.COLLECT = (function () {
       } catch (e) { if (unknown(e)) done = true; else stop = e.code || "ERROR"; }
       if (done) {
         cats[c].t = now; rows.push(...[...got.values()].map(g => [...g.slice(0, 5), g[5].sort((a, b) => a - b)[g[5].length >> 1]]));
-        if ((e < 0 || CHARM.includes(CATS[c])) && CATS[c] !== DYE) got.forEach(g => { if (g[3] > 1) lows[g[0]] = g[6].sort((a, b) => a[0] - b[0]).slice(0, 12); });
+        if ((e < 0 || CHARM.includes(CATS[c]) || MORE.includes(CATS[c])) && CATS[c] !== DYE) got.forEach(g => { if (g[3] > 1) lows[g[0]] = g[6].sort((a, b) => a[0] - b[0]).slice(0, 12); });
         if (e >= 0) { gearCats[e].t = now; found.forEach(f => keep(...f)); }
         if (CATS[c] === DYE) {
           const names = [...new Set([...tint.values()].map(d => d[0]))];
@@ -347,9 +352,9 @@ window.COLLECT = (function () {
   // 아이템 하나의 지금 매물. 돌려주는 값: { ready, t, name, min, n 매물 수, count 총 개수, low [[가격, 개수] 싼 순서 열둘], gear 장비면 gear.json 과 같은 모양 }
   function live(list, name, now) {
     const l = list.filter(i => i.item_name === name && !half(i)).sort((a, b) => a.auction_price_per_unit - b.auction_price_per_unit), out = { ready: true, t: now, name, min: l.length ? l[0].auction_price_per_unit : null, n: l.length, count: l.reduce((s, i) => s + i.item_count, 0), low: l.slice(0, 12).map(i => [i.auction_price_per_unit, i.item_count]) };
-    if (!l.length || !l.some(geared)) return out;
+    if (!l.length || !l.some(i => geared(i) || MORE.includes(i.auction_item_category))) return out;
     const opts = [], at = new Map(), rows = new Map(), id = o => { if (!at.has(o)) { at.set(o, opts.length); opts.push(o); } return at.get(o); };
-    l.forEach(i => { const o = optionsOf(i), k = o.join("\n"), r = rows.get(k); if (r) r[3]++; else rows.set(k, [0, 0, i.auction_price_per_unit, 1, o.map(id), o.length ? AUCTION.colorsOf(i).slice(0, 3).map(t => AUCTION.hexOf(t).slice(1)).join("") : ""]); });
+    l.forEach(i => { const o = optionsOf(i), tint = tintOf(i, o), k = o.join("\n") + (i.auction_item_category === "주머니" ? tint : ""), r = rows.get(k); if (r) r[3]++; else rows.set(k, [0, 0, i.auction_price_per_unit, 1, o.map(id), tint]); });
     return { ...out, gear: { cats: [{ name: l[0].auction_item_category, t: now }], names: [name], opts, rows: [...rows.values()] } };
   }
 
