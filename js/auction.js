@@ -206,6 +206,30 @@ window.AUCTION = (function () {
   }
   const bigText = n => n < 1e4 ? n.toLocaleString("ko-KR") : [[Math.floor(n / 1e8), "억"], [Math.floor(n % 1e8 / 1e4), "만"]].filter(x => x[0]).map(x => x[0].toLocaleString("ko-KR") + x[1]).join(" ");
   const spanOf = (a, b, unit = "") => a && b ? (a === b ? a + unit : `${a}~${b}${unit}`) : a ? `${a}${unit} 이상` : b ? `${b}${unit} 이하` : "";
+  /*
+    장비 매물 비교표. list = readGear 의 줄들. 돌려주는 값: [{ part 묶음, label, cells: [{ text, lines 설명 줄, best }] }]
+    best: 둘 이상이 수치를 가졌고 서로 다를 때 가장 좋은 칸 (가격은 낮은 것, 나머지는 높은 것). 어느 쪽이 좋은지 말하기 어려운 것은 표시하지 않음
+  */
+  const LOOKS = [["공격", "최대 공격력"], ["부상률"], ["크리티컬", "크리티컬"], ["밸런스", "밸런스"], ["피어싱 레벨", "피어싱 레벨"], ["방어력", "방어"], ["보호", "보호"], ["마법 방어력", "마법 방어"], ["마법 보호", "마법 보호"], ["남은 전용 해제 가능 횟수", "전용 해제 가능 횟수"]];
+  function compareRows(list) {
+    const out = [], add = (part, label, cells, way = 1) => { // cells = [{ text, num, lines }] 또는 null
+      if (!cells.some(Boolean)) return;
+      const nums = cells.filter(c => c && typeof c.num === "number").map(c => c.num), top = way < 0 ? Math.min(...nums) : Math.max(...nums), show = nums.length > 1 && nums.some(n => n !== top);
+      out.push({ part, label, cells: cells.map(c => c ? { text: c.text, lines: c.lines || [], best: show && c.num === top } : { text: "", lines: [], best: false }) });
+    };
+    const names = f => { const m = new Map(); list.forEach(i => new Set(f(i)).forEach(n => m.set(n, (m.get(n) || 0) + 1))); return [...m].sort((a, b) => b[1] - a[1]).map(x => x[0]); }; // 여럿에 있는 것부터
+    const one = (i, type) => i.opts.find(o => o.type === type && !o.set), commas = t => String(t || "").split(",").map(x => x.trim()).filter(Boolean);
+    add("가격", "가격", list.map(i => ({ text: i.min.toLocaleString("ko-KR"), num: i.min })), -1);
+    ["접두", "접미"].forEach(sub => add("인챈트", sub, list.map(i => { const o = i.opts.find(x => x.enchant && x.sub === sub); return o ? { text: o.value, lines: commas(o.desc) } : null; })));
+    names(i => i.reforge.map(r => r.name)).forEach(n => add("세공", n, list.map(i => { const l = i.reforge.filter(r => r.name === n).map(r => r.level); return l.length ? { text: `${l.join(", ")}레벨`, num: Math.max(...l) } : null; })));
+    LOOKS.forEach(([type, stat]) => add("능력치", type === "남은 전용 해제 가능 횟수" ? "전용 해제 가능 횟수" : type, list.map(i => { const o = one(i, type); if (!o) return null; const v = stat && STATS[stat] ? statOf(i, stat) : null; return { text: o.value, ...(v === null ? {} : { num: v }) }; })));
+    add("개조", "에르그", list.map(i => { const o = i.opts.find(x => x.erg); return o ? { text: `${o.erg.grade} ${o.erg.level}` } : null; }));
+    add("개조", "특별 개조", list.map(i => { const o = i.opts.find(x => x.special); return o ? { text: `${o.special.grade} ${o.special.level}` } : null; }));
+    add("개조", "장인 개조", list.map(i => { const o = one(i, "장인 개조"); return o ? { text: "", lines: commas(o.value) } : null; }));
+    ["보석 개조", "일반 개조", "의장 등급"].forEach(t => add("개조", t, list.map(i => { const o = one(i, t); return o ? { text: o.value.replace(" ~ ", " / ") } : null; })));
+    names(i => i.opts.filter(o => o.set).map(o => o.set.name)).forEach(n => add("세트 효과", n, list.map(i => { const o = i.opts.find(x => x.set && x.set.name === n); return o ? { text: String(o.set.level), num: o.set.level } : null; })));
+    return out;
+  }
   function wishName(w) {
     const f = w.f, join = (...l) => l.filter(Boolean).join(" "), top = Number(String(w.top || "").replace(/[^\d]/g, "")), low = Number(String(w.low || "").replace(/[^\d]/g, ""));
     return [w.word, w.cat || w.group, f.pre, f.suf, ...[1, 2, 3].map(n => join(f["r" + n], spanOf(f["l" + n], f["m" + n], "레벨"))), f.rn && `세공 ${f.rn}개`, ...STAT_ROWS.map(n => f["s" + n] && join(f["s" + n], spanOf(f["sl" + n], f["sm" + n]))), ...CHARM_ROWS.map(n => f["c" + n] && join(f["c" + n], spanOf(f["cl" + n], f["cm" + n]))), (f.erg || f.ergl || f.ergm) && join("에르그", f.erg, spanOf(f.ergl, f.ergm)), (f.sp || f.spl || f.spm) && join("특별 개조", f.sp, spanOf(f.spl, f.spm)), f.set && join(f.set, spanOf(f.setl, f.setm)), f.etc, low && `${bigText(low)}${low < 1e4 ? "골드" : ""} 이상`, top && `${bigText(top)}${top < 1e4 ? "골드" : ""} 이하`].filter(Boolean).join(", ");
@@ -341,5 +365,5 @@ window.AUCTION = (function () {
     return { id: hook.id, hook: hook.url, goals: Object.fromEntries(favs.filter(f => goals[f]).map(f => [f, goals[f]])), wishes: read("mabi-auction-wish", {}).list || [], bags: b.alert && (b.saved || []).length ? { ...b.alert, colors: b.saved } : null };
   }
 
-  return { findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, STAT_ROWS, CHARM, CHARM_ROWS, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, deals, readDeals, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, worn, groupOf, colorOf, squash, load, store };
+  return { findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, STAT_ROWS, CHARM, CHARM_ROWS, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, deals, readDeals, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, worn, groupOf, colorOf, squash, load, store };
 })();

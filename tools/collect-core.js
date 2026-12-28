@@ -192,10 +192,12 @@ window.COLLECT = (function () {
       if (!done && cats[c].t) rows.push(...before.items.filter(r => before.cats[r[1]].name === CATS[c]).map(r => [r[0], c, ...r.slice(2)]));
       if (!done && e >= 0 && gearCats[e].t) had.rows.filter(r => had.cats[r[1]].name === CATS[c]).forEach(r => keep(had.names[r[0]], e, r[2], r[3], r[4].map(o => had.opts[o]), r[5]));
     }
+    const probe = {}; // 새 분류 이름을 넥슨이 아는지 한 번 물어봄
+    if (!only && !stop) for (const n of ["대형 낫", "힐링 원드", "펫 토템", "애뮬릿", "대미지 스킨", "유물", "팔리아스 유물"]) { try { used++; const r = await list({ auction_item_category: n }, null); probe[n] = [r.items.length, !!r.next, [...new Set(r.items.map(i => i.auction_item_category))], r.items.slice(0, 3).map(i => [i.item_name, i.item_display_name, (i.item_option || []).slice(0, 12).map(o => [o.option_type, o.option_sub_type, o.option_value, o.option_value2].join("|"))])]; } catch (e) { probe[n] = String(e.code || e.message); } }
     Object.keys(mats).forEach(n => { s.items[n] = price(C, mats[n], s.need[n], now); });
     // 모든 분류를 끝까지 봤는데도 없던 재료는 매물 없음
     if (!stop && !only) Object.keys(s.need).filter(n => !mats[n]).forEach(n => { s.items[n] = { p: null, t: now }; });
-    return { prices: finish(s, now, used, stop), market: { source: "Data based on NEXON Open API", updated: now, pages: stop || only ? before.pages || 0 : used, cats, look, items: rows }, gear: pack(), dye: dyes, lows: { source: "Data based on NEXON Open API", updated: now, items: lows } };
+    return { prices: finish(s, now, used, stop), market: { source: "Data based on NEXON Open API", updated: now, pages: stop || only ? before.pages || 0 : used, cats, look, probe, items: rows }, gear: pack(), dye: dyes, lows: { source: "Data based on NEXON Open API", updated: now, items: lows } };
     // 같은 글자를 되풀이하지 않게 번호로 바꿈
     function pack() {
       const names = [], opts = [], id = (list, map, v) => { if (!map.has(v)) { map.set(v, list.length); list.push(v); } return map.get(v); }, a = new Map(), b = new Map();
