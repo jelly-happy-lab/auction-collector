@@ -7,7 +7,13 @@ window.AUCTION = (function () {
   const store = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; } catch (e) { return false; } };
 
   // early: 이 브라우저에 남아 있는 지난 파일을 먼저 돌려받음. 새 파일을 기다리는 동안 화면을 채움
-  async function saved(file, early) {
+  // 같은 파일을 받는 중에 또 부르면 그것을 함께 기다림
+  const flying = new Map();
+  function saved(file, early) {
+    if (flying.has(file)) return flying.get(file);
+    const p = getSaved(file, early).finally(() => flying.delete(file)); flying.set(file, p); return p;
+  }
+  async function getSaved(file, early) {
     const url = "data/" + file; // 사이트와 함께 올라가는 시세 파일
     let box = null;
     try {
@@ -18,7 +24,8 @@ window.AUCTION = (function () {
       if (j && Date.now() - (j.updated || Math.max(...j.cats.map(c => c.t))) < 30 * 864e5) early(j);
     } catch (e) { box = null; }
     try {
-      const r = await fetch(url, { cache: "no-cache" });
+      const soon = window.EARLY && EARLY[url]; if (soon) delete EARLY[url]; // auction.html 이 미리 부른 것은 한 번만 씀
+      const r = (soon && await soon) || await fetch(url, { cache: "no-cache" });
       if (!r.ok) return null;
       if (box) box.put(url, r.clone()).catch(() => {});
       return await r.json();
