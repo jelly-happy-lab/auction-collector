@@ -93,9 +93,12 @@ window.AUCTION = (function () {
   ].map(([name, top, l]) => ({ name, top, cats: l.split(", ") }));
   const GROUPS = ["무기", "방어구", "액세서리", "특수 장비", "스크롤", "소모품", "토템", "생활 재료", "기타"];
   const topOf = new Map(TREE.flatMap(t => t.cats.map(c => [c, t.top]))), groupOf = cat => topOf.get(cat) || "기타";
+  // 묶음 안의 작은 묶음("근거리 장비"). 하나뿐인 묶음에는 두지 않고, 위쪽 묶음과 이름이 겹치면 다르게 부름
+  const SECTS = TREE.filter(t => TREE.filter(x => x.top === t.top).length > 1).map(t => ({ ...t, id: t.name === "스크롤" ? "그 밖의 스크롤" : t.name === "기타" ? "그 밖의 물품" : t.name }));
+  const sectOf = cat => (SECTS.find(s => s.cats.includes(cat)) || (groupOf(cat) === "기타" ? { id: "그 밖의 물품" } : { id: "" })).id, sectTop = id => (SECTS.find(s => s.id === id) || { top: "" }).top;
   // 묶음을 바꾸기 전(2026-12-28)에 저장한 조건도 그대로 맞게 함
   const OLD = { "장신구": "액세서리, 얼굴 장식, 날개, 꼬리, 기타 장비", "강화": "인챈트 스크롤, 마족 스크롤, 기타 스크롤, 에코스톤, 개조석, 보석, 마법가루, 토템, 유물, 에이도스, 알반 훈련석", "재료": "허브, 제련/블랙스미스, 천옷/방직, 힐웬 공학, 매직 크래프트, 기타 재료, 도면, 옷본, 스케치, 불타래" };
-  const inGroup = (g, cat) => OLD[g] ? OLD[g].split(", ").includes(cat) : groupOf(cat) === g;
+  const inGroup = (g, cat) => OLD[g] ? OLD[g].split(", ").includes(cat) : sectTop(g) ? sectOf(cat) === g : groupOf(cat) === g;
   const worn = cat => ["무기", "방어구", "액세서리"].includes(groupOf(cat)) || ["악기", "마리오네트", "기타 장비"].includes(cat); // 인챈트와 세공이 붙는 장비
 
   // 색상 옵션이면 화면에 칠할 색을 돌려줌. "255,120,30", "R:255 G:120 B:30", "#FF781E", "0xFFFF781E" 를 알아봄
@@ -281,6 +284,7 @@ window.AUCTION = (function () {
     인챈트 스크롤 목록. 스크롤에는 옵션 설명이 없어서, 같은 인챈트가 붙은 장비 매물에서 읽은 옵션을 이어 붙임
     items = 화면용 아이템 줄. 돌려주는 값: [{ ...아이템 줄, title, rank, sub 접두|접미, effects [{ cond, stat, unit, low, high }] 매물에서 본 가장 작은 값과 큰 값 }]
   */
+  const SCREEN = typeof ENCHANTS_GAME === "undefined" ? {} : ENCHANTS_GAME; // 게임 화면에서 읽은 인챈트. 가장 먼저 씀
   const KNOWN = typeof ENCHANTS === "undefined" ? {} : ENCHANTS; // 실제 수치 폭을 아는 인챈트 (enchants.js)
   function enchantsIn(opts) { // 이름 -> { sub, list 옵션들 }
     const all = new Map();
@@ -312,10 +316,12 @@ window.AUCTION = (function () {
   }
   function readEnchants(g, items, book) {
     const all = enchantsIn(g.opts); Object.entries(book || {}).forEach(([name, v]) => { const e = pageOf(name, v); if (e) all.set(name, e); });
+    Object.entries(typeof ENCHANTS_HOLD === "undefined" ? {} : ENCHANTS_HOLD).forEach(([name, v]) => { const had = all.get(name); if (!KNOWN[name] && (!had || !had.list.size)) all.set(name, pageOf(name, v)); });
     // 옵션 종류가 매물에서 본 것과 같으면 폭만 넓히고, 다르면 매물을 믿음
     Object.entries(KNOWN).forEach(([name, v]) => { const e = pageOf(name, v), had = all.get(name); if (!e) return;
       if (!had || !had.list.size) all.set(name, e);
       else if (had.list.size === e.list.size && [...e.list.keys()].every(k => had.list.has(k))) e.list.forEach((f, k) => { const h = had.list.get(k); h.low = Math.min(h.low, f.low); h.high = Math.max(h.high, f.high); }); });
+    Object.entries(SCREEN).forEach(([name, v]) => all.set(name, pageOf(name, v)));
     return items.filter(i => i.cat === "인챈트 스크롤").map(i => {
       const name = i.name.replace(/^.*?스크롤:\s*/, ""), e = all.get(name), m = name.match(/^(.*?)\s*\(랭크 (.+)\)$/), effects = e ? [...e.list.values()] : [];
       return { ...i, title: m ? m[1] : name, rank: m ? m[2] : "", sub: e ? e.sub : "", effects, key: squash([i.name, ...effects.map(effectText)].join(" ")) };
@@ -401,5 +407,5 @@ window.AUCTION = (function () {
     return { id: hook.id, hook: hook.url, goals: Object.fromEntries(favs.filter(f => goals[f]).map(f => [f, goals[f]])), wishes: read("mabi-auction-wish", {}).list || [], bags: b.alert && (b.saved || []).length ? { ...b.alert, colors: b.saved } : null };
   }
 
-  return { enchants, keepBook, findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, STAT_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, deals, readDeals, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, worn, groupOf, colorOf, squash, load, store };
+  return { enchants, keepBook, findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, STAT_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, deals, readDeals, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, SECTS, sectOf, sectTop, inGroup, worn, groupOf, colorOf, squash, load, store };
 })();

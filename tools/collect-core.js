@@ -327,7 +327,7 @@ window.COLLECT = (function () {
 
   /*
     화면에 올릴 팔린 가격. months: { "2026-12": 달 기록 }
-    돌려주는 값: { first 기록이 시작된 날짜 번호, items: { 이름: [최근 7일 거래 수, 최근 7일 거래가(가운데 값), 마지막으로 팔린 날짜 번호, 그날 거래가, 최근 1시간 거래 수, 최근 24시간 거래 수, 24시간 거래가] }, recent: [[시각(분), 이름, 가격, 개수]] }
+    돌려주는 값: { first 기록이 시작된 날짜 번호, items: { 이름: [최근 7일 거래 수, 최근 7일 거래가(가운데 값), 마지막으로 팔린 날짜 번호, 그날 거래가, 최근 1시간 거래 수, 최근 24시간 거래 수, 24시간 거래가, 기록 전체 거래 수, 기록 전체 거래가] }, recent: [[시각(분), 이름, 가격, 개수]] }
     state: 시간마다 센 것(hours), 이틀치(days), 방금 팔린 것(recent)이 든 state.json. 없으면 뒤의 세 값은 0
   */
   function soldSite(months, now, state) {
@@ -337,9 +337,10 @@ window.COLLECT = (function () {
     })));
     Object.entries(all).forEach(([name, l]) => {
       l.sort((a, b) => a[0] - b[0]);
+      const every = {}; l.forEach(([, mid, n]) => { every[mid] = (every[mid] || 0) + n; }); const [allMid, allN] = soldOf(every);
       const week = {}; l.filter(x => x[0] > today - 7).forEach(([, mid, n]) => { week[mid] = (week[mid] || 0) + n; });
       const [mid, n] = Object.keys(week).length ? soldOf(week) : [0, 0], last = l[l.length - 1];
-      items[name] = [n, mid, last[0], last[1], 0, 0, 0];
+      items[name] = [n, mid, last[0], last[1], 0, 0, 0, allN, allMid];
     });
     // 한 시간 칸으로 세어 두었으므로, 걸쳐 있는 맨 뒤 칸은 겹치는 만큼만 나눠 더함
     const min = now / 6e4, h = Math.floor(min / 60), part = 1 - (min % 60) / 60, one = {}, day = {};
