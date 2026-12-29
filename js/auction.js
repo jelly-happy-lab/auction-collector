@@ -221,6 +221,35 @@ window.AUCTION = (function () {
     장비 매물 비교표. list = readGear 의 줄들. 돌려주는 값: [{ part 묶음, label, cells: [{ text, lines 설명 줄, best }] }]
     best: 둘 이상이 수치를 가졌고 서로 다를 때 가장 좋은 칸 (가격은 낮은 것, 나머지는 높은 것). 어느 쪽이 좋은지 말하기 어려운 것은 표시하지 않음
   */
+  const midOf = l => l.slice().sort((a, b) => a - b)[l.length >> 1];
+  /*
+    아이템 하나의 팔린 기록(readDeals 의 줄들)을 옵션마다 묶음. 두 번 넘게 팔린 옵션만, 비싼 순서
+    돌려주는 값: [{ part 종류, text, deals 그 거래들, n 거래 수, mid 중간 가격, low, high }]
+    세공은 인챈트 없이 팔린 것만 셈. 비싼 인챈트와 함께 팔린 값이 세공의 값처럼 보이지 않게
+    늘 함께 팔린 접두와 접미는 한 줄로 합치고, 늘 함께 다니는 에코스톤의 등급과 고유 능력은 앞의 것만 남김
+  */
+  function optionDeals(list) {
+    const m = new Map(), put = (n, part, text) => { const k = part + "\n" + text, g = m.get(k) || { part, text, at: [] }; if (g.at[g.at.length - 1] !== n) g.at.push(n); m.set(k, g); };
+    list.forEach((r, n) => {
+      if (r.pre) put(n, "접두", r.pre); if (r.suf) put(n, "접미", r.suf);
+      if (!r.pre && !r.suf) r.reforge.forEach(x => put(n, "세공", `${x.name} ${x.level}`));
+      if (!MORE.includes(r.cat)) r.charms.filter(c => !c.quiet).forEach(c => put(n, c.kind, c.text));
+    });
+    const l = [...m.values()].filter(g => g.at.length > 1), same = (a, b) => a.at.join() === b.at.join();
+    l.filter(g => g.part === "접두").forEach(a => { const b = l.find(g => g.part === "접미" && same(a, g)); if (b) { Object.assign(a, { part: "인챈트", text: `${a.text} ${b.text}` }); l.splice(l.indexOf(b), 1); } });
+    const plain = g => !["접두", "접미", "인챈트", "세공"].includes(g.part);
+    return l.filter((g, n) => !plain(g) || !l.slice(0, n).some(x => plain(x) && same(x, g))).map(({ at, ...g }) => { const p = at.map(n => list[n].min); return { ...g, deals: at.map(n => list[n]), n: p.length, mid: midOf(p), low: Math.min(...p), high: Math.max(...p) }; }).sort((a, b) => b.mid - a.mid || b.n - a.n);
+  }
+  /*
+    매물 i 와 옵션이 비슷한 팔린 기록. 같은 아이템만 보고, 닮은 순서로 다섯 건까지
+    닮은 정도 = 겹치는 옵션의 무게 / 둘 중 옵션이 많은 쪽의 무게. 인챈트는 3, 세공과 그 밖의 수치 옵션은 2 에 레벨이 가까운 만큼. 절반이 안 되면 뺌
+  */
+  function similarDeals(i, list) {
+    const put = r => r.charms.filter(c => !c.quiet), weigh = r => (r.pre ? 3 : 0) + (r.suf ? 3 : 0) + 2 * (r.reforge.length + put(r).length), near = (a, b) => 1 - Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b), 1);
+    const both = (a, b, v) => a.reduce((s, x) => { const y = b.find(z => z.key === x.key); return s + (y ? 2 * near(x[v], y[v]) : 0); }, 0);
+    return list.filter(r => r.name === i.name).map(r => { const top = Math.max(weigh(i), weigh(r)); return [top ? ((i.pre && i.preKey === r.preKey ? 3 : 0) + (i.suf && i.sufKey === r.sufKey ? 3 : 0) + both(i.reforge, r.reforge, "level") + both(put(i), put(r), "value")) / top : 1, r]; })
+      .filter(x => x[0] >= .5).sort((a, b) => b[0] - a[0] || b[1].at - a[1].at).slice(0, 5).map(x => x[1]);
+  }
   const LOOKS = [["공격", "최대 공격력"], ["부상률"], ["크리티컬", "크리티컬"], ["밸런스", "밸런스"], ["피어싱 레벨", "피어싱 레벨"], ["방어력", "방어"], ["보호", "보호"], ["마법 방어력", "마법 방어"], ["마법 보호", "마법 보호"], ["남은 전용 해제 가능 횟수", "전용 해제 가능 횟수"]];
   function compareRows(list) {
     const out = [], add = (part, label, cells, way = 1) => { // cells = [{ text, num, lines }] 또는 null
@@ -407,5 +436,5 @@ window.AUCTION = (function () {
     return { id: hook.id, hook: hook.url, goals: Object.fromEntries(favs.filter(f => goals[f]).map(f => [f, goals[f]])), wishes: read("mabi-auction-wish", {}).list || [], bags: b.alert && (b.saved || []).length ? { ...b.alert, colors: b.saved } : null };
   }
 
-  return { enchants, keepBook, findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, STAT_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, deals, readDeals, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, SECTS, sectOf, sectTop, inGroup, worn, groupOf, colorOf, squash, load, store };
+  return { enchants, keepBook, findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, optionDeals, similarDeals, midOf, STAT_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, deals, readDeals, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, SECTS, sectOf, sectTop, inGroup, worn, groupOf, colorOf, squash, load, store };
 })();
