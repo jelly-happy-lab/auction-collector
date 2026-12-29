@@ -215,6 +215,15 @@ window.AUCTION = (function () {
       && graded("erg", f.erg, num(f.ergl), num(f.ergm))(i) && graded("special", f.sp, num(f.spl), num(f.spm))(i) && (!lines || i.reforge.length === lines) && STAT_ROWS.every(n => { const k = f["s" + n]; if (!STATS[k]) return true; const v = statOf(i, k); return v !== null && within(v, num(f["sl" + n]), num(f["sm" + n])); }) && (!f.set || i.opts.some(o => o.set && o.set.key.includes(squash(f.set)) && within(o.set.level, num(f.setl), num(f.setm))))
       && reforged(i.reforge, want) && CHARM_ROWS.every(n => charmFit(i.charms, f["c" + n], f["cl" + n], f["cm" + n])) && (!etc.length || i.opts.some(o => { const k = squash(o.text); return etc.every(w => k.includes(w)); }));
   }
+  /*
+    큰 금액을 읽기 쉽게: 억 자리, 만 자리, 만보다 작은 자리를 서로 다른 색으로. 쉼표는 그대로 세 자리마다
+    199,500,000 -> 억 "1", 만 "99,50", 나머지 "0,000". 만보다 작은 금액은 나누지 않음
+  */
+  function goldText(n) {
+    const t = Math.round(n).toLocaleString("ko-KR"); if (Math.abs(n) < 1e4) return t;
+    const cut = k => { let i = t.length; while (k) if (t[--i] !== ",") k--; return i; }, m = cut(4), e = Math.abs(n) >= 1e8 ? cut(8) : 0;
+    return `${e ? `<i class="eok">${t.slice(0, e)}</i>` : ""}${t.slice(e, m)}<i class="low">${t.slice(m)}</i>`;
+  }
   const bigText = n => n < 1e4 ? n.toLocaleString("ko-KR") : [[Math.floor(n / 1e8), "억"], [Math.floor(n % 1e8 / 1e4), "만"]].filter(x => x[0]).map(x => x[0].toLocaleString("ko-KR") + x[1]).join(" ");
   const spanOf = (a, b, unit = "") => a && b ? (a === b ? a + unit : `${a}~${b}${unit}`) : a ? `${a}${unit} 이상` : b ? `${b}${unit} 이하` : "";
   /*
@@ -436,5 +445,5 @@ window.AUCTION = (function () {
     return { id: hook.id, hook: hook.url, goals: Object.fromEntries(favs.filter(f => goals[f]).map(f => [f, goals[f]])), wishes: read("mabi-auction-wish", {}).list || [], bags: b.alert && (b.saved || []).length ? { ...b.alert, colors: b.saved } : null };
   }
 
-  return { enchants, keepBook, findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, optionDeals, similarDeals, midOf, STAT_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, deals, readDeals, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, SECTS, sectOf, sectTop, inGroup, worn, groupOf, colorOf, squash, load, store };
+  return { enchants, keepBook, findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, optionDeals, similarDeals, midOf, goldText, STAT_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, deals, readDeals, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, SECTS, sectOf, sectTop, inGroup, worn, groupOf, colorOf, squash, load, store };
 })();
