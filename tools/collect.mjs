@@ -59,7 +59,7 @@ const { stop, ...save } = prices, rec = Object.values(save.items);
 write("prices.json", save);
 write("history.json", COLLECT.history(read("history.json"), [old.items, save.items], now));
 // 받기 전의 목록(market)과 받은 뒤의 목록을 차례로 더함. 재료만 받은 때는 지난 목록이 한 번 더 들어갈 뿐 값은 같음
-const need = COLLECT.names(DATA, CALC).need, trend = COLLECT.marketHistory(read("trend.json"), market, need, now);
+const known = COLLECT.names(DATA, CALC), need = { ...known.need, ...Object.fromEntries(known.watch.map(n => [n, 1])) }, trend = COLLECT.marketHistory(read("trend.json"), market, need, now);
 write("trend.json", COLLECT.marketHistory(trend, read("market.json"), need, now));
 // 달마다 따로 남기는 기록. 달이 바뀐 직후에도 빠지지 않게 지난달 파일도 함께 맞춤. 화면에는 올리지 않고 prices 가지에만 쌓임
 fs.mkdirSync(`${dir}/archive`, { recursive: true });

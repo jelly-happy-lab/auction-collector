@@ -19,7 +19,7 @@ window.COLLECT = (function () {
 
   // 조회할 재료와 일주일에 필요한 개수
   function names(D, C) {
-    if (D.list) return { need: D.list.need, spare: D.list.spare, extra: new Set(D.list.extra), direct: new Set(D.list.direct) }; // 공개 수집 저장소에서는 미리 뽑아 둔 목록(need.json)만 씀
+    if (D.list) return { need: D.list.need, spare: D.list.spare, extra: new Set(D.list.extra), direct: new Set(D.list.direct), watch: D.list.watch || [] }; // 공개 수집 저장소에서는 미리 뽑아 둔 목록(need.json)만 씀
     const items = D.posts.flatMap(p => C.itemsOf(D, p.id));
     const need = C.needs(D, items.map(i => ({ item: i, qty: i.limit })));
     Object.keys(D.crops).forEach(n => { delete need[n]; }); // 등급마다 이름이 다른 농장 작물은 조회하지 않음
@@ -27,7 +27,7 @@ window.COLLECT = (function () {
     // 다음에 뽑힐 수 있는 6티어의 재료. 따로 조회하지 않고, 전체를 받을 때만 함께 정리함
     const spare = C.needs(D, Object.values(D.tier6All).flat().map(i => ({ item: i, qty: i.limit })));
     Object.keys(spare).forEach(n => { if (n in need || D.crops[n]) delete spare[n]; });
-    return { need, spare, extra: new Set(D.guarantees.map(g => g.item).filter(Boolean)), direct: new Set(items.flatMap(i => Object.keys(i.mats))) };
+    return { need, spare, extra: new Set(D.guarantees.map(g => g.item).filter(Boolean)), direct: new Set(items.flatMap(i => Object.keys(i.mats))), watch: [...new Set([...D.jobs.flatMap(j => Object.keys(j.gives)), ...D.rare.map(r => r.name), ...D.wild.map(r => r.name), ...Object.keys(spare)])].filter(n => !(n in need)) }; // watch: 매물이 적어도 날마다의 최저가를 남길 것 (알바 보상, 채집물, 다른 달 6티어의 재료)
   }
 
   // 다시 받을 때가 된 재료를 오래된 것부터. 같은 때 받았으면 교환 재료부터. 보증서는 처음 한 번만 받고, 그 뒤에는 전체를 받을 때 함께 새로 고침
@@ -229,7 +229,7 @@ window.COLLECT = (function () {
   }
 
   /*
-    경매장 아이템의 하루 최저가. 장비(무기, 방어구, 장신구)는 옵션마다 값이 달라 빼고, 매물이 10건 이상인 아이템과 교역 재료(need)만 새로 넣음
+    경매장 아이템의 하루 최저가. 장비(무기, 방어구, 장신구)는 옵션마다 값이 달라 빼고, 매물이 10건 이상인 아이템과 교역 재료, 알바 보상, 채집물(need)만 새로 넣음
     한 번 넣은 아이템은 매물이 줄어도 이어서 남김. 휴대폰에서 가볍게 받도록 날짜는 한 번만 적음
     돌려주는 값: { updated, first: 첫 칸의 날짜 번호, items: { 이름: [첫날 값, 다음 날 값, ...] } }. 값이 없는 날은 0
   */
