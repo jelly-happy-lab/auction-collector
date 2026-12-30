@@ -68,7 +68,7 @@ window.AUCTION = (function () {
   const enchants = () => saved("enchants.json"); // 한 번 본 인챈트 옵션. 모양은 keepBook
   const deals = () => saved("deals.json");
   const sold = early => saved("sold.json", early); // 실제로 팔린 가격. 모양은 collect-core.js 의 soldSite
-  let lows = null;
+  let lows = null; const lowsFile = () => saved("lows.json");
   const lowsOf = async name => { lows = lows || saved("lows.json"); const d = await lows; if (!d) lows = null; return d ? d.items[name] || null : null; }; // 싼 매물 몇 개. 아이템을 처음 눌렀을 때 한 번만 받음
   const forget = () => { trends = lows = null; }; // 시세가 새로 왔을 때
   const market = early => saved("market.json", early); // 경매장 전체: 아이템별 최저가와 매물 수
@@ -454,5 +454,5 @@ window.AUCTION = (function () {
     return { id: hook.id, hook: hook.url, goals: Object.fromEntries(favs.filter(f => goals[f]).map(f => [f, goals[f]])), wishes: read("mabi-auction-wish", {}).list || [], bags: b.alert && (b.saved || []).length ? { ...b.alert, colors: b.saved } : null };
   }
 
-  return { enchants, keepBook, findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, optionDeals, similarDeals, midOf, goldText, STAT_ROWS, SET_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, deals, readDeals, lowsOf, forget, trendOf, trendFile, trendIn, trendBox, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, SECTS, sectOf, sectTop, inGroup, worn, groupOf, colorOf, squash, load, store };
+  return { enchants, keepBook, findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, optionDeals, similarDeals, midOf, goldText, STAT_ROWS, SET_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, lowsFile, bags, sold, deals, readDeals, lowsOf, forget, trendOf, trendFile, trendIn, trendBox, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, SECTS, sectOf, sectTop, inGroup, worn, groupOf, colorOf, squash, load, store };
 })();
