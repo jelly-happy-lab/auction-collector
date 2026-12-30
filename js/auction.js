@@ -21,7 +21,7 @@ window.AUCTION = (function () {
       const old = await box.match(url), got = old && Date.parse(old.headers.get("date"));
       if (old && Date.now() - got < 9e4) return await old.json(); // 1분 반 안에 받은 것은 다시 묻지 않음 (화면을 옮겨 다닐 때)
       const j = early && old && await old.json();
-      if (j && Date.now() - (j.updated || Math.max(...j.cats.map(c => c.t))) < 30 * 864e5) early(j);
+      if (j && Date.now() - (j.updated || Math.max(...(j.cats || []).map(c => c.t))) < 30 * 864e5) early(j);
     } catch (e) { box = null; }
     try {
       const soon = window.EARLY && EARLY[url]; if (soon) delete EARLY[url]; // auction.html 이 미리 부른 것은 한 번만 씀
@@ -37,17 +37,19 @@ window.AUCTION = (function () {
   const history = async () => ((await saved("history.json")) || {}).items || {}; // 재료 시세를 하루에 하나씩, 최근 1년
   // 경매장 아이템의 하루 최저가. 아이템을 처음 눌렀을 때 한 번만 받고, [[날짜 번호, 가격]] 으로 바꿔 돌려줌
   let trends = null;
+  const trendFile = early => saved("trend.json", early), trendIn = (d, name) => { const l = d && d.items[name]; return l ? l.map((p, k) => [d.first + k, p]).filter(x => x[1]) : []; };
   async function trendOf(name) {
-    trends = trends || saved("trend.json");
-    const d = await trends, l = d && d.items[name];
+    trends = trends || trendFile();
+    const d = await trends;
     if (!d) trends = null; // 연결이 끊겨 못 받았으면 다음에 다시 받음
-    return l ? l.map((p, k) => [d.first + k, p]).filter(x => x[1]) : [];
+    return trendIn(d, name);
   }
-  // 시세 추이 그래프. list = [[날짜 번호, 가격]]. 없으면 빈 글자
-  function chartBox(list, note = "") {
+  // 시세 추이 그래프와 "평소보다" 한 줄. list = [[날짜 번호, 하루 최저가]], price = 지금 최저가. 끝 점과 견주는 값은 지금 최저가, 최저와 최고는 기록 전체. 없으면 빈 글자
+  const trendBox = (list, price) => { const l = CALC.withNow(list, price, Date.now()); return chartBox(l, CALC.gapText(l), list); };
+  function chartBox(list, note = "", all = list) {
     if (!list || !list.length) return "";
     if (list.length < 2) return `<h3>시세 추이</h3><p class="hint">시세를 모으기 시작했어요. 다음 날 시세부터 그래프로 보여 드려요.</p>`;
-    const n = v => Math.round(v).toLocaleString("ko-KR"), p = list.map(x => x[1]), low = Math.min(...p), high = Math.max(...p), from = list[0][0], end = list[list.length - 1], span = end[0] - from;
+    const n = v => Math.round(v).toLocaleString("ko-KR"), p = [...list, ...all].map(x => x[1]), low = Math.min(...p), high = Math.max(...p), from = list[0][0], end = list[list.length - 1], span = end[0] - from;
     const X = d => (6 + (d - from) / span * 288).toFixed(1), Y = v => (high === low ? 32 : 56 - (v - low) / (high - low) * 48).toFixed(1), day = d => { const x = new Date(d * 864e5); return `${x.getUTCMonth() + 1}월 ${x.getUTCDate()}일`; };
     return `<h3>시세 추이</h3><div class="trend"><svg viewBox="0 0 300 64" role="img" aria-label="${day(from)}부터 ${day(end[0])}까지 최저 ${n(low)}골드, 최고 ${n(high)}골드"><polyline points="${list.map(([d, v]) => `${X(d)},${Y(v)}`).join(" ")}"/><circle cx="${X(end[0])}" cy="${Y(end[1])}" r="4"/></svg><p><span>${day(from)}</span><span>${day(end[0])}</span></p></div>
       <p>최저 <b>${n(low)}</b>, 최고 <b>${n(high)}</b>${note ? `<br>${note}` : ""}</p>`;
@@ -65,7 +67,7 @@ window.AUCTION = (function () {
   }
   const enchants = () => saved("enchants.json"); // 한 번 본 인챈트 옵션. 모양은 keepBook
   const deals = () => saved("deals.json");
-  const sold = () => saved("sold.json"); // 실제로 팔린 가격. 모양은 collect-core.js 의 soldSite
+  const sold = early => saved("sold.json", early); // 실제로 팔린 가격. 모양은 collect-core.js 의 soldSite
   let lows = null;
   const lowsOf = async name => { lows = lows || saved("lows.json"); const d = await lows; if (!d) lows = null; return d ? d.items[name] || null : null; }; // 싼 매물 몇 개. 아이템을 처음 눌렀을 때 한 번만 받음
   const forget = () => { trends = lows = null; }; // 시세가 새로 왔을 때
@@ -452,5 +454,5 @@ window.AUCTION = (function () {
     return { id: hook.id, hook: hook.url, goals: Object.fromEntries(favs.filter(f => goals[f]).map(f => [f, goals[f]])), wishes: read("mabi-auction-wish", {}).list || [], bags: b.alert && (b.saved || []).length ? { ...b.alert, colors: b.saved } : null };
   }
 
-  return { enchants, keepBook, findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, optionDeals, similarDeals, midOf, goldText, STAT_ROWS, SET_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, deals, readDeals, lowsOf, forget, trendOf, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, SECTS, sectOf, sectTop, inGroup, worn, groupOf, colorOf, squash, load, store };
+  return { enchants, keepBook, findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, optionDeals, similarDeals, midOf, goldText, STAT_ROWS, SET_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, bags, sold, deals, readDeals, lowsOf, forget, trendOf, trendFile, trendIn, trendBox, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, SECTS, sectOf, sectTop, inGroup, worn, groupOf, colorOf, squash, load, store };
 })();
