@@ -11,7 +11,7 @@ const NPCS = ["상인 라누", "상인 피루", "모락", "상인 아루", "리�
 const DAY = 864e5; let why = "";
 function quit(text) {
   const late = old && old.until ? Date.now() - old.until : 0, wrong = /OPENAPI0000[25]/.test(why), bad = wrong || (late > DAY && late % DAY < 40 * 6e4);
-  console.log(`::${bad ? "error" : "notice"}::${text} ${bad ? (wrong ? "키를 확인해 주세요." : "하루 넘게 받지 못하고 있습니다.") : "점검 중이면 끝난 뒤에 저절로 다시 받습니다."} 마지막 답: ${why || "없음"}`);
+  console.log(`::${bad ? "error" : "notice"}::${text} ${bad ? (wrong ? "키를 확인해 주세요." : "하루 넘게 받지 못하고 있습니다.") : "끝난 뒤에 저절로 다시 받습니다."} 마지막 답: ${why || "없음"}`);
   process.exit(bad ? 1 : 0);
 }
 async function ask(npc, server, channel) { // 없는 채널이면 null, 받지 못하면 undefined
@@ -30,7 +30,7 @@ let first = null;
 // 막 바뀐 때에는 새 색이 몇 분 늦게 오기도 함(2026-12-28 새벽 4시 12분에는 3분 넘게). 네 곳을 10초마다 물어 하나라도 새 색이면 시작하고, 9분까지 기다림
 // 앞 차례에도 못 받았으면(점검 중) 1분만 기다림
 const tries = old && old.until && Date.now() - old.until > 45 * 6e4 ? 6 : 54;
-for (let n = 0; n < tries && !first; n++) { if (n) await wait(10000); first = (await Promise.all([[NPCS[0], "류트", 1], ["켄", "하프", 2], ["카디", "만돌린", 3], ["델", "울프", 1]].map(a => ask(...a)))).find(r => r && r.next > Date.now()) || null; }
+for (let n = 0; n < tries && !first; n++) { if (n) await wait(10000); first = (await Promise.all([[NPCS[0], "류트", 1], ["켄", "하프", 2], ["카디", "만돌린", 3], ["델", "울프", 1]].map(a => ask(...a)))).find(r => r && r.next > Date.now()) || null; if (!first && /OPENAPI0001[01]/.test(why)) quit("서버 점검 중입니다."); } // 점검 중에는 넥슨이 이 번호로 답함(2026-12-31 확인)
 if (!first) quit("새 색을 받지 못했습니다.");
 const grid = SERVERS.flatMap(s => Array.from({ length: MOST }, (_, i) => [NPCS[0], s, i + 1])), seen = await all(grid), servers = Object.fromEntries(SERVERS.map(s => [s, grid.filter((g, i) => g[1] === s && seen[i] !== null).map(g => g[2]).filter(c => c <= MOST)]));
 const spots = SERVERS.flatMap(s => servers[s].map(c => [s, c])), bags = [], where = new Map(), npcs = {};
