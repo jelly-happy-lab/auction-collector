@@ -379,6 +379,12 @@ window.AUCTION = (function () {
     const a = Math.abs(f.low), b = Math.abs(f.high), n = a === b ? `${a}` : `${Math.min(a, b)}~${Math.max(a, b)}`;
     return `${f.cond ? f.cond + " " : ""}${f.stat} ${n}${f.unit} ${f.high < 0 ? "감소" : "증가"}`;
   }
+  // 옵션 글이 이로우면 "up"(파랑), 해로우면 "down"(빨강), 모르면 "". 게임 화면의 색과 같음: 수리비 증가와 전용으로 만듦은 빨강, 마나 소비 감소 3 증가는 파랑
+  function tone(text) {
+    const t = String(text).trim(); if (/전용으로 만듦$|불가$/.test(t)) return "down"; if (/인챈트 가능$/.test(t)) return "up";
+    const way = (t.match(/(감소|증가)$/) || [])[1]; if (!way) return "";
+    return /(수리비|소모량?|소비|감소량|쿨타임|대기시간)[\s\d.~%초]*(감소|증가)$/.test(t) === (way === "감소") ? "up" : "down";
+  }
   // 인챈트 하나가 주는 옵션의 합 (가장 잘 붙었을 때). exact 면 이름이 꼭 같은 것만, 아니면 이름에 든 것 모두. 없으면 null
   function effectSum(i, stat, exact) {
     const q = squash(stat), l = i.effects.filter(f => f.stat && (exact ? squash(f.stat) === q : squash(f.stat).includes(q)));
@@ -454,5 +460,5 @@ window.AUCTION = (function () {
     return { id: hook.id, hook: hook.url, goals: Object.fromEntries(favs.filter(f => goals[f]).map(f => [f, goals[f]])), wishes: read("mabi-auction-wish", {}).list || [], bags: b.alert && (b.saved || []).length ? { ...b.alert, colors: b.saved } : null };
   }
 
-  return { enchants, keepBook, findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, optionDeals, similarDeals, midOf, goldText, STAT_ROWS, SET_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, lowsFile, bags, sold, deals, readDeals, lowsOf, forget, trendOf, trendFile, trendIn, trendBox, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, SECTS, sectOf, sectTop, inGroup, worn, groupOf, colorOf, squash, load, store };
+  return { enchants, tone, keepBook, findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, optionDeals, similarDeals, midOf, goldText, STAT_ROWS, SET_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, lowsFile, bags, sold, deals, readDeals, lowsOf, forget, trendOf, trendFile, trendIn, trendBox, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, SECTS, sectOf, sectTop, inGroup, worn, groupOf, colorOf, squash, load, store };
 })();
