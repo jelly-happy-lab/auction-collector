@@ -142,7 +142,7 @@ window.COLLECT = (function () {
     gear: { cats: [{ name, t }], names: [장비 이름], opts: ["종류|구분|값|설명"], rows: [[이름 번호, 분류 번호, 최저가, 매물 수, [옵션 번호], 색상 코드]] }
       옵션이 모두 같은 장비를 한 줄로 묶음. 색상은 그중 가장 싼 매물의 것
     dye: { t, names: [이름], rows: [[이름 번호, 색상 코드, 최저가, 매물 수]], other: [색을 읽지 못한 옵션 예시] }
-    lows: { updated, items: { 이름: [[개당 가격, 개수] 싼 순서 열둘] } } 매물이 둘 이상이고 장비와 염색 앰플이 아닌 것. 아이템을 눌렀을 때 보여 줌
+    lows: { updated, items: { 이름: [[개당 가격, 개수] 싼 순서 열둘] } } 매물이 둘 이상이고 장비가 아닌 것. 염색 앰플은 색이 정해지지 않은 것만(정해진 것은 색마다 dye 에 있음). 아이템을 눌렀을 때 보여 줌
     only: 이 분류만 받고 나머지는 지난 자료를 둠
   */
   async function scan({ D, C, old, market, gear: hadGear, dye, lows: hadLows, now, list, only }) {
@@ -186,7 +186,7 @@ window.COLLECT = (function () {
       } catch (e) { if (unknown(e)) done = true; else stop = e.code || "ERROR"; }
       if (done) {
         cats[c].t = now; rows.push(...[...got.values()].map(g => [...g.slice(0, 5), g[5].sort((a, b) => a - b)[g[5].length >> 1]]));
-        if ((e < 0 || CHARM.includes(CATS[c]) || MORE.includes(CATS[c])) && CATS[c] !== DYE) got.forEach(g => { if (g[3] > 1) lows[g[0]] = g[6].sort((a, b) => a[0] - b[0]).slice(0, 12); });
+        if ((e < 0 || CHARM.includes(CATS[c]) || MORE.includes(CATS[c]))) got.forEach(g => { if (g[3] > 1 && !(CATS[c] === DYE && [...tint.values()].some(d => d[0] === g[0]))) lows[g[0]] = g[6].sort((a, b) => a[0] - b[0]).slice(0, 12); });
         if (e >= 0) { gearCats[e].t = now; found.forEach(f => keep(...f)); }
         if (CATS[c] === DYE) {
           const names = [...new Set([...tint.values()].map(d => d[0]))];
