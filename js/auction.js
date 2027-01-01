@@ -418,31 +418,45 @@ window.AUCTION = (function () {
   }
 
   /*
-    주머니 색 찾기. data = bags.json, f = { server, bag 이름(없으면 모두, "@더 튼튼한" 이면 그렇게 시작하는 것 모두), color [r,g,b] 또는 null, near 허용할 차이, part 0 A, 1 B, 2 C, 그 밖은 어느 부분이든 }
-    돌려주는 값: [{ bag, price, money, npc, colors: ["aabbcc"], hit 맞은 부분, gap, channels: [번호], every 모든 채널인지 }]. 가까운 색부터
+    주머니 색 찾기. data = bags.json
+    f = { server (빈 글자면 모든 서버), bag 이름(없으면 모두, "@더 튼튼한" 이면 그렇게 시작하는 것 모두), town 마을, channel 채널 번호,
+          parts: [A, B, C] 마다 { color [r,g,b], near 허용할 차이 } 또는 null. 적은 부분은 모두 맞아야 함
+          color, near, part: 한 색을 어느 부분에서든(part -1) 또는 한 부분에서 }
+    돌려주는 값: [{ server, bag, price, money, npc, colors: ["aabbcc"], hits [맞은 부분], hit 그중 첫째(없으면 -1), gap 맞은 부분의 차이 중 가장 큰 것, channels: [번호], every 모든 채널인지 }]. 가까운 색부터
   */
   function findBags(data, f) {
-    const list = data.servers[f.server] || [], out = [], fits = n => !f.bag || (f.bag[0] === "@" ? n.startsWith(f.bag.slice(1) + " ") : n === f.bag);
-    Object.entries(data.npcs).forEach(([npc, { sets, at }]) => {
-      const mine = at[f.server] || [];
-      sets.forEach((text, n) => {
-        const channels = list.filter((c, i) => mine[i] === n); if (!channels.length) return;
-        text.split(",").forEach((line, b) => {
-          if (!line || !data.bags[b] || !fits(data.bags[b][0])) return;
-          const colors = line.match(/.{6}/g) || []; let best = f.color ? null : { gap: 0, hit: -1 };
-          if (f.color) colors.forEach((hex, i) => { if ([0, 1, 2].includes(f.part) && f.part !== i) return; const g = colorGap([0, 2, 4].map(k => parseInt(hex.slice(k, k + 2), 16)), f.color); if (g <= f.near && (!best || g < best.gap)) best = { gap: g, hit: i }; });
-          if (best) out.push({ bag: data.bags[b][0], price: data.bags[b][1], money: data.bags[b][2], npc, colors, ...best, channels, every: channels.length === list.length });
+    const out = [], fits = n => !f.bag || (f.bag[0] === "@" ? n.startsWith(f.bag.slice(1) + " ") : n === f.bag), rgb = h => [0, 2, 4].map(k => parseInt(h.slice(k, k + 2), 16)), parts = (f.parts || []).map(p => p && p.color ? p : null), some = parts.some(Boolean), only = Number(f.channel) || 0;
+    (f.server ? [f.server] : Object.keys(data.servers)).forEach(server => {
+      const list = data.servers[server] || [];
+      Object.entries(data.npcs).forEach(([npc, { sets, at }]) => {
+        const mine = at[server] || []; if (f.town && (data.towns || {})[npc] !== f.town) return;
+        sets.forEach((text, n) => {
+          const channels = list.filter((c, i) => mine[i] === n && (!only || c === only)); if (!channels.length) return;
+          text.split(",").forEach((line, b) => {
+            if (!line || !data.bags[b] || !fits(data.bags[b][0])) return;
+            const colors = line.match(/.{6}/g) || []; let best = null;
+            if (some) {
+              const gaps = parts.map((p, i) => !p ? null : colors[i] ? colorGap(rgb(colors[i]), p.color) : Infinity);
+              if (gaps.every((g, i) => g === null || g <= parts[i].near)) { const hits = gaps.flatMap((g, i) => g === null ? [] : [i]); best = { gap: Math.max(...hits.map(i => gaps[i])), hits, hit: hits[0] }; }
+            } else if (!f.color) best = { gap: 0, hits: [], hit: -1 };
+            else colors.forEach((hex, i) => { if ([0, 1, 2].includes(f.part) && f.part !== i) return; const g = colorGap(rgb(hex), f.color); if (g <= f.near && (!best || g < best.gap)) best = { gap: g, hits: [i], hit: i }; });
+            if (best) out.push({ server, bag: data.bags[b][0], price: data.bags[b][1], money: data.bags[b][2], npc, colors, ...best, channels, every: !only && channels.length === list.length });
+          });
         });
       });
     });
     return out.sort((a, b) => a.gap - b.gap || a.price - b.price || b.channels.length - a.channels.length);
   }
+  // 저장한 조건(looks)의 글과, findBags 에 넣을 모양. look = { server, bag, town, channel, any: "#aabbcc", near, parts: [[색, 비슷한 정도] 또는 0] }
+  const bagFind = w => ({ server: w.server, bag: w.bag, town: w.town, channel: w.channel, color: readColor(w.any), near: Number(w.near), part: -1, parts: (w.parts || []).map(p => p && readColor(p[0]) ? { color: readColor(p[0]), near: Number(p[1]) } : null) });
+  const bagText = w => [w.server || "모든 서버", w.town, w.channel && `${w.channel}채널`, w.bag && (w.bag[0] === "@" ? `${w.bag.slice(1)} 주머니` : w.bag), ...(w.parts || []).map((p, i) => p && `${"ABC"[i]} ${readColor(p[0]).join(",")}`), w.any && readColor(w.any).join(",")].filter(Boolean).join(", ");
 
   /*
     디스코드로 보낼 주머니 카드. c = { server, bag, near, part, colors: ["#aabbcc"] }. 카드의 색 막대가 실제 주머니 색
     같은 상인의 같은 채널에서 살 수 있는 것은 카드 하나로 묶음. 돌려주는 값: { content, embeds } 또는 맞는 것이 없으면 null
   */
   function bagPost(data, c) {
+    if (c.looks && c.looks.length) return lookPost(data, c.looks);
     const town = n => [(data.towns || {})[n], n].filter(Boolean).join(" "), bar = h => { const v = parseInt(h, 16); return v === 0 ? 1 : v === 0xffffff ? 0xfffffe : v; }, end = Math.floor(data.until / 1000);
     const found = (c.colors || []).map(hex => ({ hex: hex.toUpperCase(), l: findBags(data, { server: c.server, bag: c.bag, color: readColor(hex), near: Number(c.near), part: Number(c.part) }) })).filter(x => x.l.length);
     if (!found.length) return null;
@@ -454,11 +468,21 @@ window.AUCTION = (function () {
     });
     return { content: `**주머니 색 알림** ${c.server}, <t:${end}:t>까지 (<t:${end}:R>)\n${found.map(x => `${x.hex} ${x.l.length.toLocaleString("ko-KR")}건`).join(", ")}`, embeds };
   }
+  // 저장한 조건마다 카드로. 같은 상인의 같은 채널은 하나로 묶음
+  function lookPost(data, looks) {
+    const end = Math.floor(data.until / 1000), bar = h => { const v = parseInt(h, 16); return v === 0 ? 1 : v === 0xffffff ? 0xfffffe : v; }, found = looks.map(w => ({ w, l: findBags(data, bagFind(w)) })).filter(x => x.l.length);
+    if (!found.length) return null;
+    const each = Math.max(1, Math.min(4, Math.floor(10 / found.length))), embeds = found.slice(0, 10).flatMap(({ w, l }) => {
+      const groups = []; l.forEach(r => { const k = r.server + r.npc + r.channels.join(), g = groups.find(x => x.k === k); if (g) { if (g.bags.length < 5) g.bags.push(r); g.n++; } else if (groups.length < each) groups.push({ k, r, bags: [r], n: 1 }); });
+      return groups.map(({ r, bags, n }) => ({ title: [w.server ? "" : r.server, (data.towns || {})[r.npc], r.npc].filter(Boolean).join(" "), color: bar(r.colors[Math.max(0, r.hit)]), description: `채널 **${r.every ? "전체" : r.channels.join(", ")}**\n${bags.map(b => `${b.bag}  \`${b.colors.map((h, i) => `${"ABC"[i]} ${[0, 2, 4].map(k => parseInt(h.slice(k, k + 2), 16)).join(",")}`).join(" / ")}\``).join("\n")}${n > bags.length ? `\n외 ${n - bags.length}종` : ""}`, footer: { text: bagText(w) } }));
+    });
+    return { content: `**주머니 색 알림** <t:${end}:t>까지 (<t:${end}:R>)\n${found.map(x => `${bagText(x.w)}: ${x.l.length.toLocaleString("ko-KR")}건`).join("\n").slice(0, 1500)}`, embeds };
+  }
   // 서버에 맡길 알림 조건. 여러 화면이 함께 쓰므로 저장된 값에서 바로 읽음. hook = { id, url }
   function alertBody(hook) {
     const read = (k, d) => { try { return JSON.parse(load(k)) || d; } catch (e) { return d; } }, favs = read("mabi-auction-favs", []), goals = read("mabi-auction-goals", {}), b = read("mabi-bags", {});
-    return { id: hook.id, hook: hook.url, goals: Object.fromEntries(favs.filter(f => goals[f]).map(f => [f, goals[f]])), wishes: read("mabi-auction-wish", {}).list || [], bags: b.alert && (b.saved || []).length ? { ...b.alert, colors: b.saved } : null };
+    return { id: hook.id, hook: hook.url, goals: Object.fromEntries(favs.filter(f => goals[f]).map(f => [f, goals[f]])), wishes: (read("mabi-auction-wish", {}).list || []).filter(w => !w.mute), bags: b.alert && (b.looks || []).length ? { looks: b.looks } : b.alert && !b.looks && (b.saved || []).length ? { ...b.alert, colors: b.saved } : null };
   }
 
-  return { enchants, tone, keepBook, findBags, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, optionDeals, similarDeals, midOf, goldText, STAT_ROWS, SET_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, lowsFile, bags, sold, deals, readDeals, lowsOf, forget, trendOf, trendFile, trendIn, trendBox, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, SECTS, sectOf, sectTop, inGroup, worn, groupOf, colorOf, squash, load, store };
+  return { enchants, tone, keepBook, findBags, bagFind, bagText, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, optionDeals, similarDeals, midOf, goldText, STAT_ROWS, SET_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, lowsFile, bags, sold, deals, readDeals, lowsOf, forget, trendOf, trendFile, trendIn, trendBox, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, colorsOf, GROUPS, TREE, SECTS, sectOf, sectTop, inGroup, worn, groupOf, colorOf, squash, load, store };
 })();
