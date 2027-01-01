@@ -433,8 +433,28 @@ window.AUCTION = (function () {
           color, near, part: 한 색을 어느 부분에서든(part -1) 또는 한 부분에서 }
     돌려주는 값: [{ server, bag, price, money, npc, colors: ["aabbcc"], hits [맞은 부분], hit 그중 첫째(없으면 -1), gap 맞은 부분의 차이 중 가장 큰 것, channels: [번호], every 모든 채널인지 }]. 가까운 색부터
   */
+  // 조건 f 에 맞는 주머니 이름인지, 색들(["aabbcc"])이 맞는지. 상점(findBags)과 경매장(bagSales)이 함께 씀
+  const bagFits = f => { const only = f.bags && f.bags.length ? f.bags : null; return n => (!f.bag || (f.bag[0] === "@" ? n.startsWith(f.bag.slice(1) + " ") : n === f.bag)) && (!only || only.includes(n) !== !!f.not); };
+  function bagMatch(f) { // 맞으면 { gap 차이, hits 맞은 파트, hit 그중 첫째 }, 아니면 null
+    const gapOf = f.unit ? mostGap : colorGap, rgb = h => [0, 2, 4].map(k => parseInt(h.slice(k, k + 2), 16)), parts = (f.parts || []).map(p => p && p.color ? p : null), some = parts.some(Boolean);
+    return colors => {
+      if (some) {
+        const gaps = parts.map((p, i) => !p ? null : colors[i] ? gapOf(rgb(colors[i]), p.color) : Infinity);
+        if (!gaps.every((g, i) => g === null || g <= parts[i].near)) return null;
+        const hits = gaps.flatMap((g, i) => g === null ? [] : [i]); return { gap: Math.max(...hits.map(i => gaps[i])), hits, hit: hits[0] };
+      }
+      if (!f.color) return { gap: 0, hits: [], hit: -1 };
+      let best = null; colors.forEach((hex, i) => { if ([0, 1, 2].includes(f.part) && f.part !== i) return; const g = gapOf(rgb(hex), f.color); if (g <= f.near && (!best || g < best.gap)) best = { gap: g, hits: [i], hit: i }; });
+      return best;
+    };
+  }
+  // 경매장의 주머니 매물에서 찾기. raw = gear.json. 이름과 색이 같은 매물은 이미 한 줄. 싼 것부터
+  function bagSales(raw, f) {
+    const c = raw.cats.findIndex(x => x.name === "주머니"), fits = bagFits(f), match = bagMatch(f);
+    return raw.rows.flatMap(([n, k, min, count, , tint]) => { const bag = raw.names[n]; if (k !== c || !tint || !fits(bag)) return []; const colors = tint.match(/.{6}/g), m = match(colors); return m ? [{ bag, colors, min, n: count, ...m }] : []; }).sort((a, b) => a.min - b.min || a.gap - b.gap);
+  }
   function findBags(data, f) {
-    const gapOf = f.unit ? mostGap : colorGap, out = [], only2 = f.bags && f.bags.length ? f.bags : null, fits = n => (!f.bag || (f.bag[0] === "@" ? n.startsWith(f.bag.slice(1) + " ") : n === f.bag)) && (!only2 || only2.includes(n) !== !!f.not), rgb = h => [0, 2, 4].map(k => parseInt(h.slice(k, k + 2), 16)), parts = (f.parts || []).map(p => p && p.color ? p : null), some = parts.some(Boolean), only = Number(f.channel) || 0;
+    const out = [], fits = bagFits(f), match = bagMatch(f), only = Number(f.channel) || 0;
     (f.server ? [f.server] : Object.keys(data.servers)).forEach(server => {
       const list = data.servers[server] || [];
       Object.entries(data.npcs).forEach(([npc, { sets, at }]) => {
@@ -443,12 +463,7 @@ window.AUCTION = (function () {
           const channels = list.filter((c, i) => mine[i] === n && (!only || c === only)); if (!channels.length) return;
           text.split(",").forEach((line, b) => {
             if (!line || !data.bags[b] || !fits(data.bags[b][0])) return;
-            const colors = line.match(/.{6}/g) || []; let best = null;
-            if (some) {
-              const gaps = parts.map((p, i) => !p ? null : colors[i] ? gapOf(rgb(colors[i]), p.color) : Infinity);
-              if (gaps.every((g, i) => g === null || g <= parts[i].near)) { const hits = gaps.flatMap((g, i) => g === null ? [] : [i]); best = { gap: Math.max(...hits.map(i => gaps[i])), hits, hit: hits[0] }; }
-            } else if (!f.color) best = { gap: 0, hits: [], hit: -1 };
-            else colors.forEach((hex, i) => { if ([0, 1, 2].includes(f.part) && f.part !== i) return; const g = gapOf(rgb(hex), f.color); if (g <= f.near && (!best || g < best.gap)) best = { gap: g, hits: [i], hit: i }; });
+            const colors = line.match(/.{6}/g) || [], best = match(colors);
             if (best) out.push({ server, bag: data.bags[b][0], price: data.bags[b][1], money: data.bags[b][2], npc, colors, ...best, channels, every: !only && channels.length === list.length });
           });
         });
@@ -493,5 +508,5 @@ window.AUCTION = (function () {
     return { id: hook.id, hook: hook.url, goals: Object.fromEntries(favs.filter(f => goals[f]).map(f => [f, goals[f]])), wishes: (read("mabi-auction-wish", {}).list || []).filter(w => !w.mute), bags: b.alert && (b.looks || []).some(w => !w.mute) ? { looks: b.looks.filter(w => !w.mute) } : b.alert && !b.looks && (b.saved || []).length ? { ...b.alert, colors: b.saved } : null };
   }
 
-  return { enchants, tone, keepBook, findBags, bagFind, bagText, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, optionDeals, similarDeals, midOf, goldText, STAT_ROWS, SET_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, lowsFile, bags, sold, deals, readDeals, lowsOf, forget, trendOf, trendFile, trendIn, trendBox, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, mostGap, errOf, colorsOf, GROUPS, TREE, fits, SECTS, sectOf, sectTop, inGroup, worn, groupOf, colorOf, squash, load, store };
+  return { enchants, tone, keepBook, findBags, bagSales, bagFind, bagText, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, optionDeals, similarDeals, midOf, goldText, STAT_ROWS, SET_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, lowsFile, bags, sold, deals, readDeals, lowsOf, forget, trendOf, trendFile, trendIn, trendBox, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, mostGap, errOf, colorsOf, GROUPS, TREE, fits, SECTS, sectOf, sectTop, inGroup, worn, groupOf, colorOf, squash, load, store };
 })();
