@@ -430,7 +430,7 @@ window.AUCTION = (function () {
     돌려주는 값: [{ server, bag, price, money, npc, colors: ["aabbcc"], hits [맞은 부분], hit 그중 첫째(없으면 -1), gap 맞은 부분의 차이 중 가장 큰 것, channels: [번호], every 모든 채널인지 }]. 가까운 색부터
   */
   function findBags(data, f) {
-    const out = [], fits = n => !f.bag || (f.bag[0] === "@" ? n.startsWith(f.bag.slice(1) + " ") : n === f.bag), rgb = h => [0, 2, 4].map(k => parseInt(h.slice(k, k + 2), 16)), parts = (f.parts || []).map(p => p && p.color ? p : null), some = parts.some(Boolean), only = Number(f.channel) || 0;
+    const out = [], only2 = f.bags && f.bags.length ? f.bags : null, fits = n => (!f.bag || (f.bag[0] === "@" ? n.startsWith(f.bag.slice(1) + " ") : n === f.bag)) && (!only2 || only2.includes(n) !== !!f.not), rgb = h => [0, 2, 4].map(k => parseInt(h.slice(k, k + 2), 16)), parts = (f.parts || []).map(p => p && p.color ? p : null), some = parts.some(Boolean), only = Number(f.channel) || 0;
     (f.server ? [f.server] : Object.keys(data.servers)).forEach(server => {
       const list = data.servers[server] || [];
       Object.entries(data.npcs).forEach(([npc, { sets, at }]) => {
@@ -453,8 +453,8 @@ window.AUCTION = (function () {
     return out.sort((a, b) => a.gap - b.gap || a.price - b.price || b.channels.length - a.channels.length);
   }
   // 저장한 조건(looks)의 글과, findBags 에 넣을 모양. look = { server, bag, town, channel, any: "#aabbcc", near, parts: [[색, 비슷한 정도] 또는 0] }
-  const bagFind = w => ({ server: w.server, bag: w.bag, town: w.town, channel: w.channel, color: readColor(w.any), near: Number(w.near), part: -1, parts: (w.parts || []).map(p => p && readColor(p[0]) ? { color: readColor(p[0]), near: Number(p[1]) } : null) });
-  const bagText = w => [w.server || "모든 서버", w.town, w.channel && `${w.channel}채널`, w.bag && (w.bag[0] === "@" ? `${w.bag.slice(1)} 주머니` : w.bag), ...(w.parts || []).map((p, i) => p && `${"ABC"[i]} ${readColor(p[0]).join(",")}`), w.any && readColor(w.any).join(",")].filter(Boolean).join(", ");
+  const bagFind = w => ({ server: w.server, bag: w.bag, bags: w.bags, not: w.not, town: w.town, channel: w.channel, color: readColor(w.any), near: Number(w.near), part: -1, parts: (w.parts || []).map(p => p && readColor(p[0]) ? { color: readColor(p[0]), near: Number(p[1]) } : null) });
+  const bagText = w => [w.server || "모든 서버", w.town, w.channel && `${w.channel}채널`, !(w.bags && w.bags.length && !w.not) && w.bag && (w.bag[0] === "@" ? `${w.bag.slice(1)} 주머니` : w.bag), w.bags && w.bags.length && `${w.bags.length > 2 ? `${w.bags[0]} 외 ${w.bags.length - 1}종` : w.bags.join(", ")}${w.not ? " 제외" : ""}`, ...(w.parts || []).map((p, i) => p && `${"ABC"[i]} ${readColor(p[0]).join(",")}`), w.any && readColor(w.any).join(",")].filter(Boolean).join(", ");
 
   /*
     디스코드로 보낼 주머니 카드. c = { server, bag, near, part, colors: ["#aabbcc"] }. 카드의 색 막대가 실제 주머니 색
