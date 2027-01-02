@@ -350,6 +350,21 @@ window.COLLECT = (function () {
     return { source: "Data based on NEXON Open API", updated: now, first, hoursFrom: Math.min(h, ...Object.keys((state && state.hours) || {}).map(Number)), items, recent: (state && state.recent) || [] };
   }
 
+  /*
+    경매장 첫 화면에만 쓰는 작은 요약(front.json). 큰 파일(매물, 거래, 장비)을 받기 전에 첫 화면을 바로 채움
+    고르는 계산(calc.js 의 picks)은 화면이 하고, 여기서는 뽑힐 만한 것을 넉넉히 담기만 함. 모양은 market.json, sold.json 과 같음
+  */
+  function frontSite(market, gear, dye, sold, now) {
+    const S = sold.items, MOST = 30, cat = r => market.cats[r[1]].name, plain = r => S[r[0]] && !AUCTION.worn(cat(r)) && cat(r) !== "염색 앰플" && r[0] !== "(Unknown)", l = market.items.filter(plain);
+    const hot = l.filter(r => S[r[0]][5] > 0 && (S[r[0]][6] || S[r[0]][1] || S[r[0]][3]) >= 1e5).sort((a, b) => S[b[0]][5] - S[a[0]][5]).slice(0, MOST);
+    const cheap = l.filter(r => { const s = S[r[0]], gap = r[2] / s[1] - 1; return s[0] >= 5 && s[1] >= 1e5 && gap < -.09 && gap > -.61; }).sort((a, b) => (S[b[0]][1] - b[2]) - (S[a[0]][1] - a[2])).slice(0, MOST * 2);
+    const items = [...new Set([...hot, ...cheap])], names = new Set(items.map(r => r[0])), rows = AUCTION.readGear(gear).rows, food = new Map();
+    rows.filter(i => i.cat === "음식" && names.has(i.name)).forEach(i => food.set(i.name, (food.get(i.name) || new Set()).add(i.charms.filter(c => c.kind !== "품질").map(c => c.text).sort().join())));
+    return { source: market.source, updated: market.updated, made: now, cats: market.cats.map(c => ({ name: c.name, t: c.t })), items, mixed: [...food].filter(x => x[1].size > 1).map(x => x[0]),
+      sold: { updated: sold.updated, first: sold.first, hoursFrom: sold.hoursFrom, items: Object.fromEntries(items.map(r => [r[0], S[r[0]]])), recent: sold.recent.filter(r => r[1] !== "(Unknown)").slice(0, 20) },
+      counts: { item: market.items.length, gear: rows.filter(i => !i.plain).filter(AUCTION.gearTest({ word: "", cat: "", group: "", top: "", low: "", f: {} })).length, ench: market.items.filter(r => cat(r) === "인챈트 스크롤").length, dye: (dye.rows || []).length, deal: Object.values(S).reduce((n, r) => n + (r[4] || 0), 0) } };
+  }
+
   // 아이템 하나의 지금 매물. 돌려주는 값: { ready, t, name, min, n 매물 수, count 총 개수, low [[가격, 개수] 싼 순서 열둘], gear 장비면 gear.json 과 같은 모양 }
   function live(list, name, now) {
     const l = list.filter(i => i.item_name === name && !half(i)).sort((a, b) => a.auction_price_per_unit - b.auction_price_per_unit), out = { ready: true, t: now, name, min: l.length ? l[0].auction_price_per_unit : null, n: l.length, count: l.reduce((s, i) => s + i.item_count, 0), low: l.slice(0, 12).map(i => [i.auction_price_per_unit, i.item_count]) };
@@ -359,5 +374,5 @@ window.COLLECT = (function () {
     return { ...out, gear: { cats: [{ name: l[0].auction_item_category, t: now }], names: [name], opts, rows: [...rows.values()] } };
   }
 
-  return { allow: n => { DAY_MAX = n; }, live, sold, soldSite, dealsSite, dateOf, KEEP, SPAN, archive, monthOf, plan, history, marketHistory, run, scan, canScan, room, due, names, label, optionsOf, CATS, EQUIP, EQUIP_SMALL, DYE, get DAY_MAX() { return DAY_MAX; } };
+  return { allow: n => { DAY_MAX = n; }, live, sold, soldSite, frontSite, dealsSite, dateOf, KEEP, SPAN, archive, monthOf, plan, history, marketHistory, run, scan, canScan, room, due, names, label, optionsOf, CATS, EQUIP, EQUIP_SMALL, DYE, get DAY_MAX() { return DAY_MAX; } };
 })();

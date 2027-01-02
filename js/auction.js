@@ -6,6 +6,8 @@ window.AUCTION = (function () {
   const load = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const store = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; } catch (e) { return false; } };
 
+  // 시세는 10분마다 모음. 모은 시각에서 10분이 지나기 전에는 새것이 없으므로 묻지 않음 (이용자가 많아져도 서버가 덜 바쁘게)
+  const DUE = "mabi-due", STEP = 6e5, TEN = ["front.json", "market.json", "gear.json", "prices.json", "sold.json", "dye.json"], dues = () => { try { return JSON.parse(load(DUE)) || {}; } catch (e) { return {}; } };
   // early: 이 브라우저에 남아 있는 지난 파일을 먼저 돌려받음. 새 파일을 기다리는 동안 화면을 채움
   // 같은 파일을 받는 중에 또 부르면 그것을 함께 기다림
   const flying = new Map();
@@ -15,26 +17,28 @@ window.AUCTION = (function () {
   }
   async function getSaved(file, early) {
     const url = "data/" + file; // 사이트와 함께 올라가는 시세 파일
-    let box = null;
+    let box = null; const due = dues()[file] || 0; // 새것이 나올 때. 그전에는 받아 둔 것을 그대로 씀
     try {
       box = await caches.open("mabi-saved");
       const old = await box.match(url), got = old && Date.parse(old.headers.get("date"));
-      if (old && Date.now() - got < 9e4) return await old.json(); // 1분 반 안에 받은 것은 다시 묻지 않음 (화면을 옮겨 다닐 때)
+      if (old && (Date.now() - got < 9e4 || Date.now() < due)) return await old.json(); // 1분 반 안에 받은 것은 다시 묻지 않음 (화면을 옮겨 다닐 때)
       const j = early && old && await old.json();
-      if (j && Date.now() - (j.updated || Math.max(...(j.cats || []).map(c => c.t))) < 30 * 864e5) early(j);
+      if (j && Date.now() - (j.updated || (j.cats ? Math.max(...j.cats.map(c => c.t)) : got)) < 30 * 864e5) early(j);
     } catch (e) { box = null; }
     try {
       const soon = window.EARLY && EARLY[url]; if (soon) delete EARLY[url]; // auction.html 이 미리 부른 것은 한 번만 씀
       const r = (soon && await soon) || await fetch(url, { cache: "no-cache" });
       if (!r.ok) return null;
       if (box) box.put(url, r.clone()).catch(() => {});
-      return await r.json();
+      const j = await r.json(), at = j.updated || Math.max(0, ...(j.cats || []).map(c => c.t || 0)); if (box && TEN.includes(file) && at) store(DUE, JSON.stringify({ ...dues(), [file]: at + STEP }));
+      return j;
     } catch (e) { return null; }
   }
   // 가장 최근에 모은 시각만. 작은 파일이라 자주 물어도 가벼움
-  const newestAt = async () => { try { const r = await fetch("data/prices.json", { cache: "no-cache" }); return r.ok ? (await r.json()).updated || 0 : 0; } catch (e) { return 0; } };
-  const shared = async () => ((await saved("prices.json")) || {}).items || {}; // 재료 시세
-  const history = async () => ((await saved("history.json")) || {}).items || {}; // 재료 시세를 하루에 하나씩, 최근 1년
+  let newest = 0;
+  const newestAt = async () => { if (newest && Date.now() < newest + STEP) return newest; try { const r = await fetch("data/prices.json", { cache: "no-cache" }); return r.ok ? newest = (await r.json()).updated || 0 : 0; } catch (e) { return 0; } };
+  const itemsOf = early => early && (j => early(j.items || {})), shared = async early => ((await saved("prices.json", itemsOf(early))) || {}).items || {}; // 재료 시세
+  const history = async early => ((await saved("history.json", itemsOf(early))) || {}).items || {}; // 재료 시세를 하루에 하나씩, 최근 1년
   // 경매장 아이템의 하루 최저가. 아이템을 처음 눌렀을 때 한 번만 받고, [[날짜 번호, 가격]] 으로 바꿔 돌려줌
   let trends = null;
   const trendFile = early => saved("trend.json", early), trendIn = (d, name) => { const l = d && d.items[name]; return l ? l.map((p, k) => [d.first + k, p]).filter(x => x[1]) : []; };
@@ -67,6 +71,7 @@ window.AUCTION = (function () {
   }
   const enchants = () => saved("enchants.json"); // 한 번 본 인챈트 옵션. 모양은 keepBook
   const deals = () => saved("deals.json");
+  const front = () => saved("front.json"); // 첫 화면만 채우는 작은 요약. 모양은 collect-core.js 의 frontSite. 없으면 null
   const sold = early => saved("sold.json", early); // 실제로 팔린 가격. 모양은 collect-core.js 의 soldSite
   let lows = null; const lowsFile = () => saved("lows.json");
   const lowsOf = async name => { lows = lows || saved("lows.json"); const d = await lows; if (!d) lows = null; return d ? d.items[name] || null : null; }; // 싼 매물 몇 개. 아이템을 처음 눌렀을 때 한 번만 받음
@@ -508,5 +513,14 @@ window.AUCTION = (function () {
     return { id: hook.id, hook: hook.url, goals: Object.fromEntries(favs.filter(f => goals[f]).map(f => [f, goals[f]])), wishes: (read("mabi-auction-wish", {}).list || []).filter(w => !w.mute), bags: b.alert && (b.looks || []).some(w => !w.mute) ? { looks: b.looks.filter(w => !w.mute) } : b.alert && !b.looks && (b.saved || []).length ? { ...b.alert, colors: b.saved } : null };
   }
 
-  return { enchants, tone, keepBook, findBags, bagSales, bagFind, bagText, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, optionDeals, similarDeals, midOf, goldText, STAT_ROWS, SET_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, lowsFile, bags, sold, deals, readDeals, lowsOf, forget, trendOf, trendFile, trendIn, trendBox, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, mostGap, errOf, colorsOf, GROUPS, TREE, fits, SECTS, sectOf, sectTop, inGroup, worn, groupOf, colorOf, squash, load, store };
+  // 검색 조건을 링크에 담을 짧은 글자로, 다시 조건으로. fields = 담아도 되는 칸 이름들. 모르는 칸과 너무 긴 글은 버리고, 쓸 것이 없으면 null
+  const packWish = (w, fields) => { const text = JSON.stringify([w.word || "", w.cat || "", w.group || "", w.top || "", w.low || "", Object.fromEntries(fields.filter(k => w.f && w.f[k]).map(k => [k, w.f[k]]))]); return btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+  function unpackWish(text, fields) {
+    try {
+      const [word, cat, group, top, low, f] = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)))), ok = v => typeof v === "string" && v.length <= 60 ? v : "";
+      const w = { word: ok(word), cat: ok(cat), group: ok(group), top: ok(top).replace(/[^\d,]/g, ""), low: ok(low).replace(/[^\d,]/g, ""), f: Object.fromEntries(fields.map(k => [k, ok((f || {})[k])]).filter(x => x[1])) };
+      return w.word || w.cat || w.group || w.top || w.low || Object.keys(w.f).length ? w : null;
+    } catch (e) { return null; }
+  }
+  return { front, packWish, unpackWish, enchants, tone, keepBook, findBags, bagSales, bagFind, bagText, bagPost, alertBody, byPrice, itemTest, markFor, newFor, alertsFor, STATS, compareRows, optionDeals, similarDeals, midOf, goldText, STAT_ROWS, SET_ROWS, CHARM, CHARM_ROWS, MORE, charmVal, statOf, wishName, bigText, kindOf, KIND_ORDER, readEffect, readEnchants, effectText, effectSum, words, gearTest, markOf, newestAt, shared, history, shops, lowsFile, bags, sold, deals, readDeals, lowsOf, forget, trendOf, trendFile, trendIn, trendBox, chartBox, market, gear, dye, readGear, reforged, rank, readColor, hexOf, colorGap, mostGap, errOf, colorsOf, GROUPS, TREE, fits, SECTS, sectOf, sectTop, inGroup, worn, groupOf, colorOf, squash, load, store };
 })();
